@@ -1,0 +1,292 @@
+﻿@page "/Agent/PlanningWeek"
+@attribute [Authorize(Roles = "agent")]
+
+@using CalendriersAgents.Core.Models
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.Web.Services
+@using CalendriersAgents.Web.Services.Calendar
+@using CalendriersAgents.Web.Services.EventTask
+@using CalendriersAgents.Web.Services.PredefinedTask
+@using CalendriersAgents.Web.Services.PublicHoliday
+@using CalendriersAgents.Web.Services.Team
+@using System.Text.Json;
+
+@inject HttpClient Http
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+@inject ITeamService TeamService
+@inject ICalendarService CalendarService
+@inject IPredefinedTaskService PredefinedTaskService
+@inject IEventTaskService EventTaskService
+@inject IPublicHolidayService PublicHolidayService
+@inject IJSRuntime JS
+
+<h3>Calendrier de la semaine</h3>
+
+@if (calendarModel == null)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <div>
+        <label>Filtrer par groupe :</label>
+        <select @bind="selectedGroup">
+            <option value="">Tous les groupes</option>
+            @foreach (var group in groupesDisponibles)
+            {
+                <option value="@group.TeamName">@group.TeamName</option>
+            }
+        </select><br />
+
+        <button @onclick="PrevWeek">← Semaine précédente</button>
+        <span>@currentWeekStart.ToString("dddd dd MMMM yyyy")</span>
+        <button @onclick="NextWeek">Semaine suivante →</button>
+
+    </div>
+    <!-- Tableau principal du calendrier -->
+    <div style="overflow-x:auto;">
+        <table class="calendar-table">
+            <thead>
+                <tr>
+                    <th>Agent</th>
+                    <th>Groupe</th>
+                    <!-- En-têtes des jours -->
+                    @foreach (var day in calendarModel.Days)
+                    {
+                        var holiday = GetHolidayForDate(day.Date);
+                        <th style="@((holiday != null) ? "background-color:#b3f3b3;" : "")">
+                            @day.Date.ToString("dddd dd/MM")
+                            @if (holiday != null)
+                            {
+                                <br />
+                                <span style="font-size: 0.8em; font-weight: bold;">
+                                    🏖 @holiday.HolidayName
+                                </span>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+
+            <tbody>
+                <!-- Boucle sur les agents -->
+                @foreach (var agent in calendarModel.Agents)
+                {
+                    var filteredTeams = string.IsNullOrEmpty(selectedGroup)
+                    ? agent.Teams
+                    : agent.Teams?.Where(g => g == selectedGroup).ToList();
+
+                    if (filteredTeams == null || filteredTeams.Count == 0)
+                        continue;
+
+                    for (int i = 0; i < filteredTeams.Count; i++)
+                    {
+                        var teamName = filteredTeams[i];
+
+                        <tr>
+                            @* Affiche le nom de l’agent une seule fois si plusieurs groupes *@
+                            @if (i == 0)
+                            {
+                                <td rowspan="@filteredTeams.Count">@agent.UserName</td>
+                            }
+
+                            <td>@teamName</td>
+
+                            @{
+                                DateTime? previousEnd = null;
+                            }
+
+                            <!-- Boucle sur les jours -->
+                            @foreach (var day in calendarModel.Days)
+                            {
+                                <td class="calendar-cell">
+                                    <div class="events-container">
+                                        <!-- Affichage des événements existants -->
+                                        @foreach (var ev in calendarModel.Events
+                                                                .Where(e => e.IdUserAgent == agent.IdUser && e.TeamName == teamName && e.StartDate.Date == day.Date)
+                                                                .OrderBy(e => e.StartDate))
+                                        {
+                                            var taskColor = allPredefinedTasks.FirstOrDefault(t => t.IdPredefinedTask == ev.IdPredefinedTask)?.Color ?? "#cccccc";
+
+                                            <div class="event-box" style="background-color:@taskColor">
+                                                <strong>@ev.Title</strong><br />
+                                                @if (ev.Confirmed)
+                                                {
+                                                    <span style="color:green;">✔</span>
+                                                }
+                                                else
+                                                {
+                                                    <span style="color:red;">✖</span>
+                                                }
+                                                <span>@ev.StartDate.ToString("HH:mm") - @ev.EndDate.ToString("HH:mm")</span><br />
+                                                <span style="font-size:small">@ev.Description</span>
+
+                                                @if (previousEnd != null && ev.StartDate < previousEnd)
+                                                {
+                                                    <div class="text-danger" style="font-size:smaller;">
+                                                        ⚠ Chevauchement détecté avec l’événement précédent
+                                                    </div>
+                                                }
+                                            </div>
+
+                                            previousEnd = ev.EndDate;
+                                        }
+
+                                        
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+                <!-- Si aucun agent n’est trouvé, afficher un message -->
+                @* ----------------------------
+               ➕ LIGNES COMMENTAIRES + RÉSUMÉ
+               affichées une seule fois par groupe affiché
+               ---------------------------- *@
+                @foreach (var team in calendarModel.Agents
+                            .SelectMany(a => a.Teams)
+                            .Where(t => string.IsNullOrEmpty(selectedGroup) || t == selectedGroup)
+                            .Distinct())
+                {
+                    <!-- Ligne info logs -->
+                    <tr>
+                        <td colspan="2"><strong>Infos planning pour @selectedGroup :</strong></td>
+                        @foreach (var day in calendarModel.Days)
+                        {
+                            <td>
+                                @foreach (var log in logChanges.Where(log =>
+                                                    log.StarTime.Date == day.Date &&
+                                                    log.TeamName == selectedGroup &&
+                                                    (!selectedTeamId.HasValue || log.IdTeam == selectedTeamId.Value)))
+                                {
+                                    <div class="small">
+                                        <strong>@log.Title</strong> de @log.StarTime.ToString("HH:mm")<br />
+
+                                        @if (log.StatusDeleted == true)
+                                        {
+                                            <div calss="small">
+                                                <small style="color:red">Supprimé par @log.UserNameCreator</small><br />
+                                                <small style="color:red">pour @log.UserNameAgent</small><br />
+                                                <small style="color:red">à @log.DateTimeChange.ToString("dd/MM HH:mm")</small><br />
+                                            </div>
+                                        }
+                                        @if (log.StatusModified == true)
+                                        {
+                                            <div calss="small">
+                                                <small style="color:orange">Modifié par @log.UserNameCreator</small><br />
+                                                <small style="color:orange">pour @log.UserNameAgent</small><br />
+                                                <small style="color:orange">à @log.DateTimeChange.ToString("dd/MM HH:mm")</small><br />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                        }
+                    </tr>
+
+                    <!-- Ligne Résumé -->
+                    <tr>
+                        <td colspan="2"><strong>Résumé pour @team :</strong></td>
+                        @foreach (var day in calendarModel.Days)
+                        {
+                            var résumé = calendarModel.Events
+                            .Where(e => e.TeamName == team && e.StartDate.Date == day.Date)
+                            .GroupBy(e => e.Title)
+                            .Select(g => $"{g.Key} : {g.Count()}")
+                            .ToList();
+
+                            <td>
+                                @foreach (var item in résumé)
+                                {
+                                    <div>@item</div>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+@code {
+
+    // Données principales liées au tableau
+    private string? selectedGroup;
+
+    private PlanningWeekDto calendarModel = new(); // Modèle principal : jours, agents, événements
+    private List<TeamDto> groupesDisponibles = new(); // Pour le <select> des groupes
+    private List<PredefinedTaskDto> allPredefinedTasks = new(); // Toutes les tâches prédéfinies
+    private List<PublicHolidayDto> publicHolidays = new(); // Jours fériés à afficher
+
+    private DateTime currentWeekStart = GetStartOfWeek(DateTime.Today);
+
+   
+
+    // Initialisation de la page
+    protected override async Task OnInitializedAsync()
+    {
+
+        await LoadCalendarWeek();
+
+        if (calendarModel != null)
+        {
+            publicHolidays = await PublicHolidayService.GetPublicHolidaysAsync(calendarModel.IdCalendar);
+        }
+
+        allPredefinedTasks = await PredefinedTaskService.GetAllPredefinedTasksAsync();
+    }
+
+
+    //  Calcul du lundi de la semaine
+    private static DateTime GetStartOfWeek(DateTime date)
+    {
+        var diff = (7 + (date.DayOfWeek - DayOfWeek.Monday)) % 7;
+        return date.AddDays(-1 * diff).Date;
+    }
+
+    // Jours fériés utilisés pour les <th>
+    private PublicHolidayDto? GetHolidayForDate(DateTime date)
+    {
+        var dateOnly = DateOnly.FromDateTime(date);
+        return publicHolidays.FirstOrDefault(h => h.HolidayDate == dateOnly);
+    }
+
+    //  Chargement du calendrier hebdomadaire et compager les groupes LogChange pour les bons logs
+    private List<LogChangeDto> logChanges = new();
+    private List<TeamDto> allTeams = new();
+    private List<string> logTeams = new();
+    private int? selectedTeamId = null;
+
+    private async Task LoadCalendarWeek()
+    {
+        calendarModel = await CalendarService.GetWeekAsync(currentWeekStart); //pour récupérer les événements
+
+        var allTeams = await TeamService.GetMyTeamsAsync();
+        groupesDisponibles = allTeams
+            .GroupBy(t => t.TeamName)
+            .Select(g => g.First()) // garde 1 seul élément par nom
+            .OrderBy(t => t.TeamName)
+            .ToList();
+
+        selectedTeamId = allTeams.FirstOrDefault(t => t.TeamName == selectedGroup)?.IdTeam;
+
+        logChanges = await EventTaskService.GetLogChangesByCalendarAsync(calendarModel.IdCalendar);
+        logTeams = allTeams
+        .Where(t => logChanges.Any(log => log.IdTeam == t.IdTeam))
+        .Select(t => t.TeamName)
+        .Distinct()
+        .ToList();
+    }
+
+
+    //  Navigation entre semaines
+    private async Task PrevWeek() => await ShiftWeek(-7);
+    private async Task NextWeek() => await ShiftWeek(7);
+    private async Task ShiftWeek(int days)
+    {
+        currentWeekStart = currentWeekStart.AddDays(days);
+        await LoadCalendarWeek();
+    }
+    
+}

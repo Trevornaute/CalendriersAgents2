@@ -1,0 +1,23 @@
+﻿@page "/RedirectToLogin"
+@inject NavigationManager Navigation
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+
+<CascadingAuthenticationState>
+    <AuthorizeView>
+        <NotAuthorized>
+            @if (!hasRedirected)
+            {
+                Navigation.NavigateTo("/Login", true);
+                hasRedirected = true;
+            }
+        </NotAuthorized>
+        <Authorized>
+            <p>Accès non autorisé.</p>
+        </Authorized>
+    </AuthorizeView>
+</CascadingAuthenticationState>
+
+@code {
+    private bool hasRedirected = false;
+}

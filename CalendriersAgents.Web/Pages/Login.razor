@@ -1,0 +1,260 @@
+﻿@page "/Login"
+@layout CalendriersAgents.Web.Layout.EmptyLayout
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using CalendriersAgents.Web.RegexHelpers
+@using System.Text.Json;
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.Web.Services
+@inject NavigationManager Navigation
+@inject IAuthService AuthService
+@inject HttpClient Http
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+@inject AuthenticationStateProvider AuthProvider
+@inject IAuthService AuthService
+@inject IJSRuntime JS
+
+
+<h3>Connexion</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p style="color:red">@errorMessage</p>
+}
+<EditForm Model="loginModel" OnValidSubmit="HandleLoginAsync">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <div class="form-group">
+
+        <label for="userName">Nom d'utilisateur</label>
+            <input @bind="loginModel.UserName" @oninput="ValidateUserName" class="form-control" />
+    
+        @if (!string.IsNullOrEmpty(userNameError))
+        {
+            <p class="text-danger">@userNameError</p>
+        }
+    </div>
+
+    <div class="form-group">
+        <label for="password">Mot de passe</label>
+        <div class="input-group">
+            <input type="@PasswordInputType" id="password" class="form-control" @bind="loginModel.Password" @oninput="ValidatePassword" />
+
+            <button type="button" class="btn btn-outline-secondary" @onclick="TogglePasswordVisibility">
+                <i class=@EyeIconClass></i>
+            </button>
+        </div>
+        @if (!string.IsNullOrEmpty(passwordError))
+        {
+            <p class="text-danger">@passwordError</p>
+        }
+    </div>
+
+    <button type="submit" class="btn btn-primary mt-2">Se connecter</button>
+</EditForm>
+
+
+@code {
+
+    private LoginModelDto loginModel = new();
+    // pour afficher les messages d'erreurs
+    private string? errorMessage;
+    private string? errorAPIMessage;
+    private string? userNameError;
+    private string? passwordError;
+    //sécuriser Authentification
+    private int failedAttempts = 0;
+    private DateTime? lockoutEndTime = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LocalStorage.RemoveItemAsync("authToken");
+        await LocalStorage.RemoveItemAsync("authUser");
+        await LocalStorage.RemoveItemAsync("login_failed_attempts");
+        await LocalStorage.RemoveItemAsync("login_lockout_until");
+        failedAttempts = 0;
+        lockoutEndTime = null;
+    }
+
+    private void ValidateUserName(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        loginModel.UserName = value;
+
+        bool isValid = RegexHelper.IsValidUserName(loginModel.UserName);
+
+        if (!isValid)
+        {
+            userNameError = "Nom d'utilisateur invalide.";
+        }
+        else
+        {
+            userNameError = null;
+        }
+    }
+
+    private void ValidatePassword(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        loginModel.Password = value;
+
+        bool isValid = RegexHelper.IsValidPassword(loginModel.Password);
+
+        if (!isValid)
+        {
+            passwordError = "mot de passe invalide.";
+        }
+        else
+        {
+            passwordError = null;
+        }
+    }
+
+    private async Task HandleLoginAsync()
+    {
+        errorMessage = string.Empty;
+        errorAPIMessage = string.Empty;
+
+        // Vérifier mot de passe vide
+        if (string.IsNullOrWhiteSpace(loginModel.Password))
+        {
+            passwordError = "Mot de passe obligatoire.";
+            return; 
+        }
+
+        // Relire les valeurs à chaque tentative 
+        failedAttempts = await LocalStorage.GetItemAsync<int>("login_failed_attempts");
+        lockoutEndTime = await LocalStorage.GetItemAsync<DateTime?>("login_lockout_until");
+
+        // Vérifie si l’utilisateur est temporairement bloqué
+        if (lockoutEndTime.HasValue && lockoutEndTime.Value > DateTime.Now)
+        {
+            var secondesRestantes = (lockoutEndTime.Value - DateTime.Now).Seconds;
+            errorMessage = $"Trop de tentatives. Veuillez réessayer dans {secondesRestantes} seconde(s).";
+            return;
+        }
+
+        try
+        {
+            // Valider les champs localement
+            ValidateUserName(new ChangeEventArgs { Value = loginModel.UserName });
+            ValidatePassword(new ChangeEventArgs { Value = loginModel.Password });
+
+            if (!string.IsNullOrEmpty(userNameError) || !string.IsNullOrEmpty(passwordError))
+            {
+                errorMessage = "Veuillez corriger les erreurs de saisie.";
+                return;
+            }
+
+            var result = await AuthService.LoginAsync(loginModel);
+
+            if (!result.Success)
+            {
+
+
+                failedAttempts++;
+                await LocalStorage.SetItemAsync("login_failed_attempts", failedAttempts);
+
+                if (failedAttempts >= 3)
+                {
+                    lockoutEndTime = DateTime.Now.AddMinutes(1);
+                    await LocalStorage.SetItemAsync("login_lockout_until", lockoutEndTime.Value);
+                    errorMessage = "Trop de tentatives. Connexion bloquée pendant 1 minute.";
+                }
+                else
+                {
+                    var restants = 3 - failedAttempts;
+                    errorAPIMessage= result.ErrorMessage;
+                    errorMessage = $"{errorAPIMessage} Tentatives restantes : {restants}";
+                }
+
+                return;
+            }
+
+            // Connexion réussie : on réinitialise les tentatives
+            failedAttempts = 0;
+            await LocalStorage.RemoveItemAsync("login_failed_attempts");
+            await LocalStorage.RemoveItemAsync("login_lockout_until");
+
+            var authResponse = result.Data!;
+            if (authResponse.User == null)
+            {
+                errorMessage = "Erreur de récupération des informations utilisateur.";
+                return;
+            }
+
+            if (!authResponse.User.IsActive)
+            {
+                errorMessage = "Ce compte est désactivé. Veuillez contacter un administrateur.";
+                return;
+            }
+
+            if (authResponse.User.ResetPassword)
+            {
+
+                Navigation.NavigateTo("/ChangePassword", forceLoad: true);
+                return;
+            }
+
+            await LocalStorage.SetItemAsync("authToken", authResponse.Token); //stocke le token JWT sert pour les appels API
+            await LocalStorage.SetItemAsync("authUser", authResponse.User); //Objet stocke les informations de l'utilisateur connecté
+
+            //pour le notification fcmbase
+            // 🔔 Récupérer le token FCM via JSInterop
+            try
+            {
+                var fcmToken = await JS.InvokeAsync<string>("getFcmToken");
+
+                if (!string.IsNullOrEmpty(fcmToken))
+                {
+                    // 📌 Utilise directement l’ID du user retourné dans authResponse.User
+                    var idUser = authResponse.User.IdUser;
+
+                    // Envoie le token FCM à l'API
+                    await AuthService.SendFcmTokenAsync(idUser, fcmToken);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Erreur FCM : " + ex.Message);
+            }
+            //fin fmbase
+
+
+            if (AuthProvider is CustomAuthStateProvider customAuth)
+            {
+                await customAuth.NotifyUserAuthentication(authResponse.Token);
+            }
+
+            switch (authResponse.User.Role.ToLower())
+            {
+                case "admin":
+                    Navigation.NavigateTo("/admin/home", forceLoad: true);
+                    break;
+                case "manager":
+                    Navigation.NavigateTo("/manager/home", forceLoad: true);
+                    break;
+                case "agent":
+                    Navigation.NavigateTo("/agent/home", forceLoad: true);
+                    break;
+                default:
+                    errorMessage = "Rôle inconnu.";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"❌ Erreur lors du login : {ex}");
+            errorMessage = "Une erreur inattendue est survenue lors de la connexion.";
+        }     
+    }
+        //pour mettre le mot de passe en évidance lors de la saisie
+        private bool showPassword = false;
+        private string PasswordInputType => showPassword ? "text" : "password";
+        private string EyeIconClass => showPassword ? "fa fa-eye-slash" : "fa fa-eye";
+
+        private void TogglePasswordVisibility()
+        {
+            showPassword = !showPassword;
+        }
+}

@@ -1,0 +1,108 @@
+﻿@inherits LayoutComponentBase
+
+@using System.Security.Claims
+@using CalendriersAgents.MAUI.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
+@inject CustomAuthStateProvider AuthStateProvider
+@inject CalendriersAgents.MAUI.Services.Storage.ILocalStorageService LocalStorage
+@inject IJSRuntime JS
+
+<AuthorizeView>
+    <Authorized>
+        @if (!string.IsNullOrEmpty(userRole))
+        {
+            <nav class="navbar navbar-dark bg-primary px-3">
+                <div class="container-fluid">
+
+                    <!-- Bouton Menu Burger -->
+                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
+                        <span class="navbar-toggler-icon"></span>
+                    </button>
+
+                    <!-- Bouton Déconnexion -->
+                    <button @onclick="Logout" class="btn btn-outline-light ms-auto">
+                        Déconnexion
+                    </button>
+
+                    <!-- Menu déroulant (toujours caché jusqu’à clic) -->
+                    <div class="collapse navbar-collapse mt-2" id="mainNavbar">
+                        <ul class="navbar-nav flex-column">
+                            @if (userRole == "admin")
+                            {
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Admin/Home">Accueil Admin</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Admin/UsersList">Utilisateurs</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Admin/TeamsList">Groupes</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Admin/CalendarsList">Liste des Calendriers</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Admin/CalendarViews">Calendriers</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Admin/PredefinedTasksList">Tâches préenregistrées</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Admin/CalendarStat">Téléchargement et statistiques</NavLink></li>
+                            }
+                            else if (userRole == "manager")
+                            {
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Manager/Home">Accueil Manager</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Manager/UsersList">Utilisateurs</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Manager/TeamsList">Groupes</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Manager/CalendarViews">Calendriers</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Manager/PredefinedTasksList">Tâches préenregistrées</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Manager/CalendarStat">Téléchargement et statistiques</NavLink></li>
+                            }
+                            else if (userRole == "agent")
+                            {
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Agent/Home">Accueil Agent</NavLink></li>
+                                <li class="nav-item"><NavLink class="nav-link text-white" href="/Agent/Planning">Mon Calendrier</NavLink></li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            </nav>
+        }
+    </Authorized>
+</AuthorizeView>
+
+
+<main style="padding: 2rem;">
+    @Body
+</main>
+
+@code {
+    private string? userRole;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            userRole = user.FindFirst(ClaimTypes.Role)?.Value;
+
+            var token = await LocalStorage.GetItemAsync<string>("authToken");
+            if (!string.IsNullOrEmpty(token))
+            {
+                var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+                var jwt = handler.ReadJwtToken(token);
+
+                var role = jwt.Claims.FirstOrDefault(c => c.Type == ClaimTypes.Role)?.Value;
+                var userId = jwt.Claims.FirstOrDefault(c => c.Type == "sub")?.Value;
+
+                Console.WriteLine($"🪪 Rôle depuis token: {role}, ID utilisateur : {userId}");
+            }
+        }
+    }
+
+    private async Task Logout()
+    {
+        if (AuthStateProvider is CustomAuthStateProvider customProvider)
+        {
+            await customProvider.NotifyUserLogout();
+            Navigation.NavigateTo("/Login", true);
+        }
+    }
+
+    private async Task CollapseMenu()
+    {
+        await JS.InvokeVoidAsync("eval", "bootstrap.Collapse.getOrCreateInstance(document.getElementById('menuNav')).hide()");
+    }
+}

@@ -1,0 +1,96 @@
+﻿@page "/Admin/UsersList"
+@attribute [Authorize(Roles = "admin")]
+
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.Web.Services
+@using CalendriersAgents.Web.Services.User
+@inject HttpClient Http
+@inject IUserService UserService
+@inject NavigationManager Navigation
+@inject UserEditState UserEditState
+@inject UserAddState UserAddState
+@inject IJSRuntime JS
+
+<h3>liste des Utilisateurs</h3>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p style="color:red">Erreur : @error</p>
+}
+else if (users == null)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <button @onclick="AddUser">Ajouter un utilisateur</button>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Prénom</th>
+                <th>Nom</th>
+                <th>Login</th>
+                <th>Etat</th>
+                <th>Rôle</th>
+                <th>Équipe</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var user in users)
+            {
+                <tr>
+                    <td>@user.FirstName</td>
+                    <td>@user.LastName</td>
+                    <td>@user.UserName</td>
+                    <td>@user.IsActive</td>
+                    <td>@user.Role</td>
+                    <td>@string.Join(", ", user.TeamName)</td>
+                    <td> <button class="btn btn-primary" @onclick="() => EditUser(user)">Editer</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+
+@code {
+    private List<UserRoleTeamDto> users = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            users = await UserService.GetAllUsersAsync();
+        }
+        catch (Exception ex)
+        {
+            error = $"Erreur lors du chargement des utilisateurs : {ex.Message}";
+        }
+    }
+    //pour ajouter un nouvel utilisateur
+    private void AddUser()
+    {
+        UserAddState.SelectedUser = new UserDto
+        {
+            FirstName = "",
+            LastName = "",
+            UserName = "",
+            Email = "",
+            Password = "",
+            ResetPassword = true,
+            IdRole = 0,
+            IsActive = true,
+        };
+        Navigation.NavigateTo("/Admin/UserAdd");
+    }
+
+    //ajout de la méthode EditUser()
+    private void EditUser(UserRoleTeamDto user)
+    {
+        UserEditState.SelectedUser = user;
+        Navigation.NavigateTo("/Admin/UserEdit");
+    }
+}

@@ -1,0 +1,284 @@
+﻿@page "/Admin/UserAdd"
+@attribute [Authorize(Roles = "admin")]
+
+@using CalendriersAgents.Web.RegexHelpers
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.Web.Services
+@using CalendriersAgents.Web.Services.Role
+@using CalendriersAgents.Web.Services.Team
+@using CalendriersAgents.Web.Services.User
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+@inject IUserService UserService
+@inject IRoleService roleService
+@inject ITeamService teamService
+@inject IJSRuntime JS
+
+<h3>Ajouter un utilisateur</h3>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <p class="text-success">@successMessage</p>
+}
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
+
+    <div>
+        <label>Prénom :</label>
+    <input @bind="userModel.FirstName" @oninput="ValidateFirstName" class="form-control" placeholder="Ex. : Moufassa" />
+    @if (!string.IsNullOrEmpty(firstNameError))
+    {
+        <p class="text-danger">@firstNameError</p>
+    }
+    </div>
+
+    <div>
+        <label>Nom :</label>
+    <input @bind="userModel.LastName" @oninput="ValidateLastName" class="form-control" placeholder="Ex. : DeDisney" />
+    @if (!string.IsNullOrEmpty(lastNameError))
+    {
+        <p class="text-danger">@lastNameError</p>
+    }
+    </div>
+
+    <div>
+        <label>Nom d'utilisateur :</label>
+    <input @bind="userModel.UserName" @oninput="ValidateUserName" class="form-control" laceholder="Ex. : mdedisney" />
+    @if (!string.IsNullOrEmpty(userNameError))
+    {
+        <p class="text-danger">@userNameError</p>
+    }
+    </div>
+
+    <div>
+        <label>Email :</label>
+    <input @bind="userModel.Email" @oninput="ValidateEmail" class="form-control" placeholder="Pas obligatoire peut rester vide" />
+    @if (!string.IsNullOrEmpty(emailError))
+    {
+        <p class="text-danger">@emailError</p>
+    }
+    </div>
+
+    <div>
+        <label>Rôle :</label>
+        <select class="form-control" @bind="userModel.IdRole">
+            <option value="0">-- Sélectionner un rôle --</option>
+            @foreach (var role in roles)
+            {
+                <option value="@role.IdRole">@role.RoleName</option>
+            }
+        </select>
+        @if (!string.IsNullOrEmpty(roleError))
+        {
+            <p class="text-danger">@roleError</p>
+        }
+    </div>
+
+    <div>
+        <label>Groupes :</label>
+        @foreach (var team in availableTeams)
+        {
+            <div>
+                <input type="checkbox" value="@team.IdTeam" @onchange="e => OnTeamCheckboxChanged(e, team.IdTeam)" />
+                <label>@team.TeamName</label>
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(teamError))
+        {
+            <p class="text-danger">@teamError</p>
+        }
+    </div>
+    <br />
+    <button class="btn btn-primary" @onclick="Save">Enregistrer</button>
+    <button type="button" @onclick="Back">Annuler</button>
+
+
+@code {
+    // Modèle principal unifié pour le formulaire
+    private UserDto userModel = new()
+    {
+        FirstName = "",
+        LastName = "",
+        UserName = "",
+        Email = "",
+        Password = "",
+        ResetPassword = false,
+        IdRole = 0,
+        IsActive = true,
+        SelectedIdTeam = new()
+    };
+    // pour afficher les messages d'erreurs
+    private string? firstNameError;
+    private string? lastNameError;
+    private string? userNameError;
+    private string? emailError;
+    private string? roleError;
+    private string? teamError;
+    private string? errorMessage;
+    private string? successMessage;
+
+    // Initialisation des données
+    protected override async Task OnInitializedAsync()
+    {
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            roles = await roleService.GetAllRolesAsync();
+            availableTeams = await teamService.GetAllTeamsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Erreur lors du chargement des données : {ex.Message}";
+        }
+    }
+
+    // Validation des champs du formulaire
+    private void ValidateFirstName(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        userModel.FirstName = value;
+
+        bool isValid = RegexHelper.IsValidName(userModel.FirstName);
+
+        if (!isValid)
+        {
+            firstNameError = "Prénom invalide.";
+        }
+        else
+        {
+            firstNameError = null;
+        }
+    }
+
+    private void ValidateLastName(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        userModel.LastName = value;
+
+        bool isValid = RegexHelper.IsValidName(userModel.LastName);
+
+        if (!isValid)
+        {
+            lastNameError = "Nom invalide.";
+        }
+        else
+        {
+            lastNameError = null;
+        }
+    }
+
+    private void ValidateUserName(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        userModel.UserName = value;
+
+        bool isValid = RegexHelper.IsValidUserName(userModel.UserName);
+
+        if (!isValid)
+        {
+            userNameError = "Nom d'utilisateur invalide.";
+        }
+        else
+        {
+            userNameError = null;
+        }
+    }
+
+    private void ValidateEmail(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        userModel.Email = value;
+
+        // Si l'email est vide, accepter sans validation supplémentaire
+        if (string.IsNullOrWhiteSpace(userModel.Email))
+        {
+            emailError = null; // Aucun message d'erreur pour l'email vide
+            return;
+        }
+
+        // Valider uniquement les emails non vides avec Regex
+        bool isValid = RegexHelper.IsValidEmail(userModel.Email);
+
+        if (!isValid)
+        {
+            emailError = "Email invalide.";
+        }
+        else
+        {
+            emailError = null;
+        }
+    }
+
+
+    // Sélection des groupes depuis le multi-select
+    private void OnTeamCheckboxChanged(ChangeEventArgs e, int IdTeam)
+    {
+        var isChecked = e.Value?.ToString()?.ToLower() == "true";
+
+        if (isChecked)
+        {
+            if (!userModel!.SelectedIdTeam.Contains(IdTeam))
+                userModel.SelectedIdTeam.Add(IdTeam);
+        }
+        else
+        {
+            userModel!.SelectedIdTeam.Remove(IdTeam);
+        }
+    }
+
+    // Données pour les menus déroulants
+    private List<RoleDto> roles = new();
+    private List<TeamDto> availableTeams = new();
+
+    // Sauvegarde utilisateur
+    private async Task Save()
+    {
+        // Revalidation des champs texte
+        ValidateFirstName(new ChangeEventArgs { Value = userModel.FirstName });
+        ValidateLastName(new ChangeEventArgs { Value = userModel.LastName });
+        ValidateUserName(new ChangeEventArgs { Value = userModel.UserName });
+        ValidateEmail(new ChangeEventArgs { Value = userModel.Email });
+
+        // Validation rôle
+        roleError = userModel.IdRole == 0 ? "Veuillez sélectionner un rôle valide." : null;
+
+        // Validation groupes
+        teamError = userModel.SelectedIdTeam == null || !userModel.SelectedIdTeam.Any()
+            ? "Veuillez sélectionner un groupe valide." : null;
+
+        // Si une erreur est présente, on arrête
+        if (firstNameError != null || lastNameError != null || userNameError != null || emailError != null ||
+            roleError != null || teamError != null)
+        {
+            errorMessage = "Merci de corriger les erreurs ci-dessus.";
+            successMessage = null;
+            return;
+        }
+
+        errorMessage = null;
+        try
+        {
+            await UserService.AddUserAsync(userModel);
+            Navigation.NavigateTo("/Admin/UsersList");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Erreur : {ex.Message}";
+        }
+    }
+
+        // Retour
+        private void Back()
+        {
+            Navigation.NavigateTo("/Admin/UsersList");
+        }
+    }
+

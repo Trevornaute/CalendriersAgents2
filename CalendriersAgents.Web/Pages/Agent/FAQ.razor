@@ -1,0 +1,49 @@
+﻿@page "/Agent/FAQ"
+@attribute [Authorize(Roles = "agent")]
+
+
+<h1 class="mb-4">❓ Foire Aux Questions (FAQ)</h1>
+
+<div class="faq-item mb-4">
+    <h4>🔔 Je ne reçois pas de notifications. Pourquoi ?</h4>
+    <ul>
+        <li>Vérifiez que vous avez autorisé les notifications dans votre navigateur.</li>
+        <li>Assurez-vous d’avoir activé les notifications lors de la première connexion.</li>
+        <li>Sur smartphone, vérifiez que les notifications sont activées dans les paramètres système.</li>
+    </ul>
+</div>
+
+<div class="faq-item mb-4">
+    <h4>✏️ Je ne peux pas modifier un événement sans laisser de traces.</h4>
+    <p>
+        Une fois confirmé, un événement ne peut être modifié qu’en conservant un historique de changement.<br />
+        Contactez votre manager si vous êtes agent.
+    </p>
+</div>
+
+<div class="faq-item mb-4">
+    <h4>⚠️ Pourquoi je vois un message de conflit ?</h4>
+    <p>
+        Cela signifie que l’agent a déjà une tâche ou un congé planifié ce jour-là dans un autre groupe.
+    </p>
+</div>
+
+<div class="faq-item mb-4">
+    <h4>📤 Comment exporter mon planning ?</h4>
+    <p>
+        Cliquez sur <strong>« Copier le lien ICS »</strong> depuis votre profil.<br />
+        Collez ce lien dans Google Calendar ou une autre application supportant le format <code>.ics</code>.
+    </p>
+</div>
+
+<div class="faq-item mb-4">
+    <h4>🔐 Un agent n’arrive pas à se connecter</h4>
+    <p>
+        Le mot de passe par défaut pour la première connexion est <code>New12345</code>.<br />
+        Si ce mot de passe ne fonctionne pas, veuillez <strong>réinitialiser le mot de passe</strong> de son compte via l’interface d’administration.
+    </p>
+</div>
+
+@code {
+
+}

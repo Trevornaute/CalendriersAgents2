@@ -1,0 +1,25 @@
+﻿@page "/Manager/Home"
+@attribute [Authorize(Roles = "manager")]
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<div>
+    <h3>Bonjour et bienvenu Manager!</h3>
+    <p>
+        <strong>Ce site est en cours de tests.</strong><br />
+        <strong>Merci d'activer les notifications au niveau de votre navigateur pour recevoir les notifications de votre chef d'équipe.</strong><br />
+        On vous souhaitant une agréable navigation :)
+    </p>
+
+    <hr />
+    <p class="text-muted" style="font-size: 0.9em;">
+        ℹ️ Vos données personnelles (nom, prénom, identifiant, rôle, plannings, notifications) sont traitées uniquement dans le cadre de l’organisation des plannings internes.<br />
+        Aucune donnée n’est transmise à des tiers. Pour en savoir plus, consultez notre
+        <a href="Manager/Privacy" target="_blank">Politique de confidentialité</a>.
+    </p>
+    <p>Au besoin dans le menu vous avez le manuel d'utilisation</p>
+</div>
+
+@code {
+
+}

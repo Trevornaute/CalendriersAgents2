@@ -1,0 +1,8 @@
+FROM mcr.microsoft.com/dotnet/aspnet:9.0
+WORKDIR /app
+# Tu as déjà publié ton API dans ./API (le dossier doit contenir CalendriersAgents.API.dll)
+COPY ./API ./
+ENV ASPNETCORE_URLS=http://+:80
+EXPOSE 80
+ENTRYPOINT ["dotnet", "CalendriersAgents.API.dll"]
+

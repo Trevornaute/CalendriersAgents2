@@ -1,0 +1,28 @@
+﻿@page "/"
+
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated ?? false)
+        {
+            var role = user.FindFirst(c => c.Type.Contains("role"))?.Value?.ToLower();
+            Navigation.NavigateTo(role switch
+            {
+                "admin" => "/Admin/home",
+                "manager" => "/Manager/home",
+                "agent" => "/Agent/home",
+                _ => "/Login"
+            }, forceLoad: true);
+        }
+        else
+        {
+            Navigation.NavigateTo("/Login", true);
+        }
+    }
+}

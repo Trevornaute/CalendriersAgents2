@@ -1,0 +1,109 @@
+﻿@page "/Manager/SendNotification"
+@attribute [Authorize(Roles = "manager")]
+
+@using CalendriersAgents.Web.Services.User
+@using CalendriersAgents.Web.Services.Team
+@using CalendriersAgents.Share.DTOs
+
+@inject ITeamService TeamService
+@inject IUserService UserService
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+<h3>📣 Envoyer une notification</h3>
+
+<div class="form-group">
+    <label for="recipientType">Destinataire :</label>
+    <select @bind="recipientType" class="form-control">
+        <option value="user">Utilisateur</option>
+        <option value="team">Groupe</option>
+    </select>
+</div>
+
+@if (recipientType == "user")
+{
+    <div class="form-group">
+        <label>Utilisateur :</label>
+        <select @bind="selectedUserId" class="form-control">
+            <option value="0" disabled>Sélectionner un utilisateur</option>
+            @foreach (var user in users)
+            {
+                <option value="@user.IdUser">@user.UserName</option>
+            }
+        </select>
+    </div>
+}
+else
+{
+    <div class="form-group">
+        <label>Groupe :</label>
+        <select @bind="selectedTeamId" class="form-control">
+            <option value="0" disabled>Sélectionner un groupe</option>
+            @foreach (var team in teams)
+            {
+                <option value="@team.IdTeam">@team.TeamName</option>
+            }
+        </select>
+    </div>
+}
+
+<div class="form-group">
+    <label>Message :</label>
+    <textarea class="form-control" @bind="message"></textarea>
+</div>
+
+<button class="btn btn-primary mt-2" @onclick="SendNotificationAsync">Envoyer</button>
+
+@if (!string.IsNullOrWhiteSpace(feedback))
+{
+    <p class="alert alert-info mt-2">@feedback</p>
+}
+
+@code {
+    private string recipientType = "user";
+    private int selectedUserId;
+    private int selectedTeamId;
+    private string message = string.Empty;
+    private string feedback = string.Empty;
+
+    private List<CalendriersAgents.Share.DTOs.UserDto> users = new();
+    private List<TeamDto> teams = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Charger les groupes et utilisateurs liés au manager connecté
+        teams = await TeamService.GetMyTeamsAsync();
+        users = await UserService.GetMyTeamsUsersAsync(); 
+    }
+
+    private async Task SendNotificationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            feedback = "⚠️ Veuillez écrire un message.";
+            return;
+        }
+
+        string url = recipientType == "user"
+            ? $"notification/user/{selectedUserId}"
+            : $"notification/team/{selectedTeamId}";
+        /*string url = recipientType == "user"
+            ? $"api/notification/user/{selectedUserId}"
+            : $"api/notification/team/{selectedTeamId}";*/
+
+        var response = await Http.PostAsJsonAsync(url, message);
+
+        feedback = response.IsSuccessStatusCode
+            ? "✅ Notification envoyée avec succès"
+            : "❌ Erreur lors de l’envoi.";
+    }
+
+    public class UserDto
+    {
+        public int IdUser { get; set; }
+        public string FullName => $"{FirstName} {LastName}";
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+    }
+}

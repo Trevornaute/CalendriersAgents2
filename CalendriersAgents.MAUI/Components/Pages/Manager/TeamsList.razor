@@ -1,0 +1,83 @@
+﻿@page "/Manager/TeamsList"
+@attribute [Authorize(Roles = "manager")]
+
+@using CalendriersAgents.Core.Models
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.MAUI.Services
+@using CalendriersAgents.MAUI.Services.Team
+@using CalendriersAgents.MAUI.Services.User
+@inject HttpClient Http
+@inject ITeamService TeamService
+@inject IUserService UserService
+@inject NavigationManager Navigation
+@inject TeamEditState TeamEditState
+@inject TeamAddState TeamAddState
+
+<h3>Mes Groupes</h3>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p style="color:red">Erreur : @error</p>
+}
+else if (teams == null)
+{
+    <p>Chargement...</p>
+}
+else if (teams.Count == 0)
+{
+    <p>Aucun groupe associé à votre profil.</p>
+}
+else
+{
+    <button @onclick="AddTeam">Ajouter un Groupe</button>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Nom du groupe</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var team in teams)
+            {
+                <tr>
+                    <td>@team.TeamName</td>
+                    <td>
+                        <button class="btn btn-primary" @onclick="() => EditTeam(team)">Éditer</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<TeamDto>? teams;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            teams = await TeamService.GetMyTeamsAsync();
+        }
+        catch (Exception ex)
+        {
+            error = $"Erreur lors du chargement des groupes : {ex.Message}";
+        }
+    }
+    private void AddTeam()
+    {
+        TeamAddState.SelectedTeam = new TeamDto
+        {
+            TeamName = ""
+        };
+        Navigation.NavigateTo("/Manager/TeamAdd");
+    }
+
+    private void EditTeam(TeamDto team)
+    {
+        TeamEditState.SelectedTeam = team;
+        Navigation.NavigateTo("/Manager/TeamEdit");
+    }
+}

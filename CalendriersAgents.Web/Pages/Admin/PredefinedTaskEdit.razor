@@ -1,0 +1,237 @@
+﻿@page "/Admin/PredefinedTaskEdit"
+@attribute [Authorize(Roles = "admin")]
+
+@using CalendriersAgents.Web.RegexHelpers
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.Web.Services
+@using CalendriersAgents.Web.Services.PredefinedTask
+@using CalendriersAgents.Web.Services.Team
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject IPredefinedTaskService PredefinedTasksService
+@inject PredefinedTaskEditState EditState
+@inject ITeamService TeamsService
+@inject IJSRuntime JS
+
+<h3> Modifier une tâche prédéfinie</h3>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <p class="text-success">@successMessage</p>
+}
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
+
+@if (predefinedTaskModel is not null)
+{
+    <div>
+        <label>Titre :</label>
+        <input @bind="predefinedTaskModel.Title" @oninput="ValidateTitle" class="form-control" placeholder="Ex. : Congé" />
+        @if (!string.IsNullOrEmpty(titleError))
+        {
+            <p class="text-danger">@titleError</p>
+        }
+    </div>
+
+    <div>
+        <label>Description :</label>
+        <input @bind="predefinedTaskModel.Description" @oninput="ValidateDescription" class="form-control" />
+        @if (!string.IsNullOrEmpty(descriptionError))
+        {
+            <p class="text-danger">@descriptionError</p>
+        }
+    </div>
+    <div>
+        <label>Heure de début :</label>
+            <input type="time" class="form-control" @bind="predefinedTaskModel.StartTime" @bind:event="oninput" />
+    </div>
+    @if (!string.IsNullOrEmpty(timeError))
+    {
+        <p class="text-danger">@timeError</p>
+    }
+    <div>
+        <label>Heure de fin :</label>
+            <input type="time" class="form-control" @bind="predefinedTaskModel.EndTime" @bind:event="oninput" />
+    </div>
+    <div>
+        <label>Couleur :</label>
+            <select @bind="predefinedTaskModel.Color" style="width:200px;">
+                @foreach (var color in ColorOptions)
+                    {
+                    <option value="@color" style="background-color:@color;">@color</option>
+                    }
+            </select>
+    </div>
+    <div>
+        <label>Groupe :</label>
+            <select @bind="predefinedTaskModel.IdTeam" class="form-control">
+                <option value="">-- Sélectionner un groupe --</option>
+                @foreach (var team in teams)
+                {
+                    <option value="@team.IdTeam">@team.TeamName</option>
+                }
+            </select>
+        @if (!string.IsNullOrEmpty(teamError))
+        {
+            <p class="text-danger">@teamError</p>
+        }
+    </div>
+
+        <br />
+        <button @onclick="Save" class="btn btn-success">Enregistrer</button>
+        <button @onclick="Back" class="btn btn-secondary">Annuler</button>
+        <button @onclick="ConfirmDelete" class="btn btn-danger">Supprimer</button>
+    <!--pour que l'heure ne soit pas négative-->
+   @if (IsInvalidTime)
+        {
+            <div class="text-danger mt-2">L’heure de début doit être inférieure à l’heure de fin.</div>       
+        }
+}
+else
+{
+    <p>Chargement...</p>
+}
+
+@code {
+    private PredefinedTaskDto predefinedTaskModel = new();
+    private List<TeamDto> teams = new();
+    private List<string> ColorOptions = new()
+        {
+            "#FFC0CB", // Rose clair
+            "#FFDAB9", // Pêche
+            "#FFFFE0", // Jaune pâle
+            "#AAF0D1", // Menthe
+            "#ADD8E6", // Bleu ciel
+            "#E6E6FA", // Lavande
+            "#D8BFD8", // Lilas
+            "#F08080", // Corail clair
+            "#F0FFF0", // Amande
+            "#D3D3D3", // Gris perle
+            "#FFFDD0", // Crème
+            "#FAF0E6", // Sable clair
+            "#B0E0E6", // Céleste
+            "#FFF8DC", // Miel
+            "#F7E7CE", // Champagne
+            "#FFDAB9", // Saumon clair
+            "#F3E5AB", // Vanille
+            "#B0C4DE", // Bleu poudre
+            "#BEF574", // Pistache
+            "#E0BBE4", // Lila pâle
+        };
+    private string? titleError;
+    private string? descriptionError;
+    private string? teamError;
+    private string? timeError;
+    private string? successMessage;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        predefinedTaskModel = EditState.SelectedPredefinedTask;
+        if (predefinedTaskModel is null)
+        {
+            Navigation.NavigateTo("/Admin/PredefinedTasksList");
+            return;
+        }
+
+        teams = await TeamsService.GetAllTeamsAsync();
+    }
+    private void ValidateTitle(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        predefinedTaskModel.Title = value;
+
+        bool isValid = RegexHelper.IsValidName(predefinedTaskModel.Title);
+
+        if (!isValid)
+        {
+            titleError = "Titre invalide.";
+        }
+        else
+        {
+            titleError = null;
+        }
+    }
+    private void ValidateDescription(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        predefinedTaskModel.Description = value;
+
+        bool isValid = RegexHelper.IsValidName(predefinedTaskModel.Description);
+
+        if (!isValid)
+        {
+            descriptionError = "Description invalide.";
+        }
+        else
+        {
+            descriptionError = null;
+        }
+    }
+
+    private void Back()
+    {
+        Navigation.NavigateTo("/Admin/PredefinedTasksList");
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (predefinedTaskModel is null)
+        return;
+
+        var confirm = await JS.InvokeAsync<bool>("confirm", $"Confirmer la suppression de '{predefinedTaskModel.Title}' ?");
+        if (confirm)
+        {
+            await PredefinedTasksService.DeleteAsync(predefinedTaskModel.IdPredefinedTask);
+            Navigation.NavigateTo("/Admin/PredefinedTasksList");
+        }
+    }
+
+
+    private bool IsInvalidTime =>predefinedTaskModel != null && predefinedTaskModel.StartTime >= predefinedTaskModel.EndTime; // Vérifie si l'heure de début est supérieure ou égale à l'heure de fin
+
+    private async Task Save()
+    {
+        try
+        {
+
+            // Revalidation des champs textes
+            ValidateTitle(new ChangeEventArgs { Value = predefinedTaskModel.Title });
+            ValidateDescription(new ChangeEventArgs { Value = predefinedTaskModel.Description });
+
+            // Validation du groupe
+            teamError = predefinedTaskModel.IdTeam == 0 ? "Veuillez sélectionner un rôle valide." : null;
+
+            if (titleError != null || teamError != null)
+            {
+                errorMessage = "Merci de corriger les erreurs ci-dessus.";
+                successMessage = null;
+                return;
+            }
+
+            var start = predefinedTaskModel.StartTime;
+            var end = predefinedTaskModel.EndTime;
+
+            var startDateTime = DateTime.Today.Add(start.ToTimeSpan());
+            var endDateTime = DateTime.Today.Add(end.ToTimeSpan());
+
+            if (endDateTime <= startDateTime)
+            {
+                timeError = "Erreur : l’heure de fin doit être supérieure à l’heure de début.";
+                return;
+            }
+
+            var duration = (int)(endDateTime - startDateTime).TotalMinutes;
+            predefinedTaskModel.Duration = duration;
+
+            await PredefinedTasksService.UpdateAsync(predefinedTaskModel);
+            Navigation.NavigateTo("/Admin/PredefinedTasksList");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Erreur lors de l'enregistrement : {ex.Message}";
+        }
+    }
+}

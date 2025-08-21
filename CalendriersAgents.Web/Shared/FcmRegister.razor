@@ -1,0 +1,46 @@
+﻿@using CalendriersAgents.Share.DTOs
+@inject IJSRuntime JS
+@inject HttpClient Http
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+
+@if (!hasRegistered)
+{
+    <p style="display:none">Initialisation FCM...</p>
+}
+
+@code {
+    private bool hasRegistered = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !hasRegistered)
+        {
+            var user = await LocalStorage.GetItemAsync<AuthenticatedUserDto>("authUser");
+            if (user == null || user.IdUser == 0)
+                return;
+
+            try
+            {
+                var token = await JS.InvokeAsync<string>("getFcmToken", "BI_-UPDLPj0RLybouyoj8fkJg7-DsZLbP4Rby2vKS_jK2sYn3fmK-yk5ufwhb-YrGObwr9Gj_zi0sxquZMK9aMM");
+
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    var dto = new
+                    {
+                        IdUser = user.IdUser,
+                        Token = token
+                    };
+
+                    var response = await Http.PostAsJsonAsync("user/fcm-token", dto);
+                    //var response = await Http.PostAsJsonAsync("api/user/fcm-token", dto);
+                    if (response.IsSuccessStatusCode)
+                        hasRegistered = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Erreur JSInterop FCM : " + ex.Message);
+            }
+        }
+    }
+}

@@ -1,0 +1,41 @@
+﻿@using CalendriersAgents.Web.Services
+
+@inject INotificationService NotificationService
+@inject IJSRuntime JS
+
+
+<audio id="notificationSound" src="sounds/notification.mp3" preload="auto"></audio>
+
+<div class="alert alert-info" style="position:fixed; bottom:1rem; right:1rem; z-index:1000;" hidden="@string.IsNullOrEmpty(latestMessage)">
+    🔔 @latestMessage
+</div>
+@code {
+    private string? latestMessage;
+    private System.Timers.Timer? hideTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        NotificationService.OnNotificationReceived += async message =>
+        {
+            latestMessage = message;
+            StartAutoHideTimer();
+            await JS.InvokeVoidAsync("playNotificationSound"); //pour lire audio
+            await InvokeAsync(StateHasChanged);
+        };
+
+        await NotificationService.StartNotificationAsync();
+    }
+
+    private void StartAutoHideTimer()
+    {
+        hideTimer?.Stop();
+        hideTimer = new System.Timers.Timer(5000); // 5 secondes
+        hideTimer.Elapsed += (s, e) =>
+        {
+            latestMessage = null;
+            hideTimer?.Stop();
+            InvokeAsync(StateHasChanged);
+        };
+        hideTimer.Start();
+    }
+}

@@ -1,0 +1,103 @@
+﻿@page "/Manager/UsersList"
+@attribute [Authorize(Roles = "manager")]
+
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.MAUI.Services
+@using CalendriersAgents.MAUI.Services.User
+@inject IUserService UserService
+@inject NavigationManager Navigation
+@inject UserEditState UserEditState
+@inject UserAddState UserAddState
+
+<h3>Liste des Utilisateurs</h3>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p style="color:red">Erreur : @error</p>
+}
+else if (users == null)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <button @onclick="AddUser">Ajouter un utilisateur</button>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>login</th>
+                <th>Prénom</th>
+                <th>Nom</th>
+                <th>Rôle</th>
+                <th>Équipe</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var user in users)
+            {
+                <tr>
+                    <td>@user.UserName</td>
+                    <td>@user.FirstName</td>
+                    <td>@user.LastName</td>
+                    <td>@user.Role</td>
+                    <td>@string.Join(", ", user.TeamName)</td>
+                    <td>
+                        <button class="btn btn-primary" @onclick="() => EditUser(user)">Éditer</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<UserRoleTeamDto> users = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Charger tous les utilisateurs
+            var allUsers = await UserService.GetAllUsersAsync();
+
+            // Charger les équipes du manager connecté
+            var myTeams = await UserService.GetMyTeamsAsync();
+            var myTeamNames = myTeams.Select(t => t.TeamName).ToHashSet();
+
+            // Filtrer uniquement les utilisateurs non-admin qui partagent au moins une équipe avec le manager
+            users = allUsers
+                .Where(u => u.Role.ToLower() != "admin" &&
+                            u.IsActive == true &&
+                            u.TeamName.Any(tn => myTeamNames.Contains(tn)))
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            error = $"Erreur lors du chargement des utilisateurs : {ex.Message}";
+        }
+    }
+
+    private void AddUser()
+    {
+        UserAddState.SelectedUser = new UserDto
+        {
+            FirstName = "",
+            LastName = "",
+            UserName = "",
+            Email = "",
+            Password = "",
+            ResetPassword = true,
+            IdRole = 0
+        };
+        Navigation.NavigateTo("/Manager/UserAdd");
+    }
+
+    private void EditUser(UserRoleTeamDto user)
+    {
+        UserEditState.SelectedUser = user;
+        Navigation.NavigateTo("/Manager/UserEdit");
+    }
+}

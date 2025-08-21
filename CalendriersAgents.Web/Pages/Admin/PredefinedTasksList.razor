@@ -1,0 +1,113 @@
+﻿@page "/Admin/PredefinedTasksList"
+@attribute [Authorize(Roles = "admin")]
+
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.Web.Services
+@using CalendriersAgents.Web.Services.PredefinedTask
+@inject HttpClient Http
+@inject IPredefinedTaskService PredefinedTasksService
+@inject NavigationManager Navigation
+@inject PredefinedTaskEditState EditState
+@inject PredefinedTaskAddState AddPredefinedTaskState
+@inject IJSRuntime JS
+
+
+<h3>Liste des tâches prédéfinies</h3>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p style="color:red">Erreur : @error</p>
+}
+else if (teamsTasks == null)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <button @onclick="AddPredefinedTask">Ajouter une tâche</button>
+
+    foreach (var team in teamsTasks)
+    {
+        <h4>@team.Key</h4>
+
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Titre</th>
+                    <th>Description</th>
+                    <th>Heure début</th>
+                    <th>Heure fin</th>
+                    <th>Durée</th>
+                    <th>Couleur</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var predefinedTask in team.Value)
+                {
+                    <tr>
+                        <td>@predefinedTask.Title</td>
+                        <td>@predefinedTask.Description</td>
+                        <td>@predefinedTask.StartTime.ToString(@"HH\:mm")</td>
+                        <td>@predefinedTask.EndTime.ToString(@"HH\:mm")</td>
+                        <td>@predefinedTask.Duration minutes</td>
+                        <td>
+                            <div style="width: 30px; height: 20px; background-color:@predefinedTask.Color; border:1px solid #000;"></div>
+                        </td>
+
+                        <td>
+                            <button @onclick="() => EditPredefinedTask(predefinedTask)">Éditer</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private Dictionary<string, List<PredefinedTaskDto>>? teamsTasks;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var predefinedtasks = await PredefinedTasksService.GetAllPredefinedTasksAsync();
+
+            teamsTasks = predefinedtasks
+                .GroupBy(t => t.TeamName ?? "Sans groupe")
+                .ToDictionary(g => g.Key, g => g.ToList());
+            await JS.InvokeVoidAsync("console.log", teamsTasks);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private void AddPredefinedTask()
+    {
+        AddPredefinedTaskState.SelectedPredefinedTask = new PredefinedTaskDto
+        {
+            Title = "",
+            Description = "",
+            StartTime = TimeOnly.FromDateTime(DateTime.Now),
+            EndTime = TimeOnly.FromDateTime(DateTime.Now.AddHours(1)),
+            Duration = 0,
+            Color = "#ffffff",
+            IdTeam = 0
+        };
+
+
+        Navigation.NavigateTo("/Admin/PredefinedTaskAdd");
+    }
+
+
+    private void EditPredefinedTask(PredefinedTaskDto predefinedTask)
+    {
+        EditState.SelectedPredefinedTask = predefinedTask;
+        Navigation.NavigateTo("/Admin/PredefinedTaskEdit");
+    }
+}
+

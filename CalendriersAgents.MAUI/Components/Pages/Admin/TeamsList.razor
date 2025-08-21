@@ -1,0 +1,82 @@
+﻿@page "/Admin/TeamsList"
+@attribute [Authorize(Roles = "admin")]
+
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.MAUI.Services
+@using CalendriersAgents.MAUI.Services.Team
+@using CalendriersAgents.Core.Models
+@inject HttpClient Http
+@inject ITeamService TeamService
+@inject NavigationManager Navigation
+@inject TeamEditState TeamEditState
+@inject TeamAddState TeamAddState
+
+<h3>Liste des Groupes</h3>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p style="color:red">Erreur : @error</p>
+}
+else if (teams == null)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <button @onclick="AddTeam">Ajouter un Groupe</button>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Nom du groupe</th>
+                <th>action</th>
+                <th>Active</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var team in teams)
+            {
+                <tr>
+                    <td>@team.TeamName</td>
+                    <td>@team.IsActive</td>
+                    <td>
+                        <button class="btn btn-primary" @onclick="() => EditTeam(team)">Editer</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+
+    </table>
+}
+
+@code {
+    private List<TeamDto>? teams;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            teams = await TeamService.GetAllTeamsAsync();
+        }
+        catch (Exception ex)
+        {
+            error = $"Erreur lors du chargement des groupes : {ex.Message}";
+        }
+    }
+    private void AddTeam()
+    {
+        TeamAddState.SelectedTeam = new TeamDto
+        {
+            TeamName = ""
+        };
+        Navigation.NavigateTo("/Admin/TeamAdd");
+    }
+
+    //ajout de la méthode EditUser()
+    private void EditTeam(TeamDto Team)
+    {
+        TeamEditState.SelectedTeam = Team;
+        Console.WriteLine(Team);
+        Navigation.NavigateTo("/Admin/TeamEdit");
+    }
+}

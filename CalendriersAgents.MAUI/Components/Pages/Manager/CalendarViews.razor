@@ -1,0 +1,525 @@
+﻿@page "/Manager/CalendarViews"
+@attribute [Authorize(Roles = "Manager")]
+
+@using CalendriersAgents.Core.Models
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.MAUI.Services
+@using CalendriersAgents.MAUI.Services.Calendar
+@using CalendriersAgents.MAUI.Services.EventTask
+@using CalendriersAgents.MAUI.Services.PredefinedTask
+@using CalendriersAgents.MAUI.Services.PublicHoliday
+@using CalendriersAgents.MAUI.Services.Team
+@using System.Text.Json;
+
+@inject HttpClient Http
+@inject CalendriersAgents.MAUI.Services.Storage.ILocalStorageService LocalStorage
+@inject ITeamService TeamService
+@inject ICalendarService CalendarService
+@inject IPredefinedTaskService PredefinedTaskService
+@inject IEventTaskService EventTaskService
+@inject IPublicHolidayService PublicHolidayService
+@inject IJSRuntime JS
+
+<h3>Calendrier de la semaine</h3>
+
+@if (calendarModel == null)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <label>Filtrer par groupe :</label>
+    <select @bind="selectedGroup">
+        <option value="">Tous les groupes</option>
+        @foreach (var group in groupesDisponibles)
+        {
+            <option value="@group">@group</option>
+        }
+    </select>
+
+
+    <button @onclick="PrevWeek">← Semaine précédente</button>
+    <span>@currentWeekStart.ToString("dddd dd MMMM yyyy")</span>
+    <button @onclick="NextWeek">Semaine suivante →</button>
+
+    <!-- Tableau principal du calendrier -->
+    <div style="overflow-x:auto;">
+        <table class="calendar-table">
+            <thead>
+                <tr>
+                    <th>Agent</th>
+                    <th>Groupe</th>
+                    <th></th> <!-- colonne bouton + -->
+                    <!-- En-têtes des jours -->
+                    @foreach (var day in calendarModel.Days)
+                    {
+                        var holiday = GetHolidayForDate(day.Date);
+                        <th style="@((holiday != null) ? "background-color:#b3f3b3;" : "")">
+                            @day.Date.ToString("dddd dd/MM")
+                            @if (holiday != null)
+                            {
+                                <br />
+                                <span style="font-size: 0.8em; font-weight: bold;">
+                                    @holiday.HolidayName
+                                </span>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+
+            <tbody>
+                <!-- Boucle sur les agents -->
+                @foreach (var agent in calendarModel.Agents)
+                {
+                    var filteredTeams = string.IsNullOrEmpty(selectedGroup)
+                    ? agent.Teams
+                    : agent.Teams?.Where(g => g == selectedGroup).ToList();
+
+                    if (filteredTeams == null || filteredTeams.Count == 0)
+                        continue;
+
+                    for (int i = 0; i < filteredTeams.Count; i++)
+                    {
+                        var teamName = filteredTeams[i];
+
+                        <tr>
+                            @* Affiche le nom de l’agent une seule fois si plusieurs groupes *@
+                            @if (i == 0)
+                            {
+                                <td rowspan="@filteredTeams.Count">@agent.UserName</td>
+                            }
+
+                            <td>@teamName</td>
+
+                            <!-- Bouton "Dupliquer les événements" -->
+                            <td>
+                                <button class="btn btn-outline-primary btn-sm"
+                                        title="Dupliquer les événements d’un jour"
+                                        @onclick="() => OpenDuplicateTaskDialog(agent.IdUser, teamName)">
+                                    +
+                                </button>
+
+                                <!-- Popup pour dupliquer des événements -->
+                                @if (duplicateUserId == agent.IdUser && duplicateTeamName == teamName)
+                                {
+                                    <!--Popup pour dupliquer-->
+                                    <!-- voir méthode ConfirmDuplicateTask -->
+                                    <div class="card p-3 mt-2" style="max-width:400px;">
+                                        <h5>Dupliquer événements</h5>
+
+                                        <div class="form-group">
+                                            <label> Jour source :</label>
+                                            <select class="form-select" @bind="selectedSourceDay">
+                                                @foreach (var day in calendarModel.Days)
+                                                {
+                                                    <option value="@day.Date">@day.Date.ToString("dddd dd/MM")</option>
+                                                }
+                                            </select>
+                                        </div>
+
+                                        <div class="form-group mt-2">
+                                            <label> Dates cibles :</label>
+                                            @foreach (var day in calendarModel.Days)
+                                            {
+                                                <div>
+                                                    <input type="checkbox"
+                                                           value="@day.Date"
+                                                           checked="@targetDates.Contains(day.Date)"
+                                                           @onchange="(e) => ToggleDate(day.Date, e.Value)" />
+                                                    <label>@day.Date.ToString("dddd dd/MM")</label>
+                                                </div>
+                                            }
+                                        </div>
+
+                                        <div class="mt-3 d-flex gap-2">
+                                            <button class="btn btn-success btn-sm" @onclick="ConfirmDuplicateTask">Valider</button>
+                                            <button class="btn btn-secondary btn-sm" @onclick="CloseDuplicateTaskDialog">Annuler</button>
+                                        </div>
+                                    </div>
+                                    <!--fin popup pour dupliquer-->
+                                }
+                            </td>
+
+                            @{
+                                DateTime? previousEnd = null;
+                            }
+
+                            <!-- Boucle sur les jours -->
+                            @foreach (var day in calendarModel.Days)
+                            {
+                                <td class="calendar-cell">
+                                    <div class="events-container">
+                                        <!-- Affichage des événements existants -->
+                                        @foreach (var ev in calendarModel.Events
+                                                                .Where(e => e.IdUserAgent == agent.IdUser && e.TeamName == teamName && e.StartDate.Date == day.Date)
+                                                                .OrderBy(e => e.StartDate))
+                                        {
+                                            var taskColor = allPredefinedTasks.FirstOrDefault(t => t.IdPredefinedTask == ev.IdPredefinedTask)?.Color ?? "#cccccc";
+
+                                            <div class="event-box" style="background-color:@taskColor" @onclick="(e) => OpenEditPopup(ev, e)">
+                                                <strong>@ev.StartDate.ToString("HH:mm") - @ev.EndDate.ToString("HH:mm")</strong><br />
+                                                <span>@ev.Title</span><br />
+                                                <span style="font-size:small">@ev.Description</span>
+
+                                                @if (previousEnd != null && ev.StartDate < previousEnd)
+                                                {
+                                                    <div class="text-danger" style="font-size:smaller;">
+                                                        ⚠ Chevauchement détecté avec l’événement précédent
+                                                    </div>
+                                                }
+                                            </div>
+
+                                            previousEnd = ev.EndDate;
+                                        }
+
+                                        <!-- Bouton pour ajouter une tâche -->
+                                        <button class="btn btn-sm btn-primary mt-1"
+                                                @onclick="@(() => OpenDialogForAgent(agent.IdUser, teamName, day.Date))">
+                                            +
+                                        </button>
+
+                                        <!-- Sélecteur de tâche à ajouter -->
+                                        @if (cellToEdit?.idUser == agent.IdUser && cellToEdit?.teamName == teamName && cellToEdit?.day == day.Date)
+                                        {
+                                            <div class="task-selector mt-2">
+                                                <select class="form-select form-select-sm" @bind="selectedIdPredefinedTask">
+                                                    <option value="0">-- Sélectionner une tâche --</option>
+                                                    @foreach (var task in allPredefinedTasks.Where(t => t.TeamName == teamName))
+                                                    {
+                                                        <option value="@task.IdPredefinedTask">
+                                                            @task.Title (@task.StartTime: - @task.EndTime:)
+                                                        </option>
+                                                    }
+                                                </select>
+                                                <div class="mt-1 d-flex gap-1">
+                                                    <button class="btn btn-success btn-sm" @onclick="() => ConfirmAddTask(agent.IdUser, teamName, day.Date)">Ajouter</button>
+                                                    <button class="btn btn-secondary btn-sm" @onclick="@(() => cellToEdit = null)">Annuler</button>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+                <!-- Si aucun agent n’est trouvé, afficher un message -->
+                @* ----------------------------
+               ➕ LIGNES COMMENTAIRES + RÉSUMÉ
+               affichées une seule fois par groupe affiché
+               ---------------------------- *@
+                @foreach (var team in calendarModel.Agents
+                            .SelectMany(a => a.Teams)
+                            .Where(t => string.IsNullOrEmpty(selectedGroup) || t == selectedGroup)
+                            .Distinct())
+                {
+                    <!-- Ligne Commentaires -->
+                    <tr>
+                        <td colspan="3"><strong>Commentaires pour @team :</strong></td>
+                        @foreach (var day in calendarModel.Days)
+                        {
+                            <td>
+                                <textarea class="form-control form-control-sm" placeholder="Ajouter un commentaire..."></textarea>
+                            </td>
+                        }
+                    </tr>
+
+                    <!-- Ligne Résumé -->
+                    <tr>
+                        <td colspan="3"><strong>Résumé pour @team :</strong></td>
+                        @foreach (var day in calendarModel.Days)
+                        {
+                            var résumé = calendarModel.Events
+                            .Where(e => e.TeamName == team && e.StartDate.Date == day.Date)
+                            .GroupBy(e => e.Title)
+                            .Select(g => $"{g.Key} : {g.Count()}")
+                            .ToList();
+
+                            <td>
+                                @foreach (var item in résumé)
+                                {
+                                    <div>@item</div>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <!-- Fin du tableau principal -->
+    @if (showEditPopup && eventToEdit != null)
+    {
+        <div style="@popupStyle" class="edit-popup">
+            <label>Titre :</label>
+            <input class="form-control" @bind="eventToEdit.Title" />
+            <label>Description :</label>
+            <textarea class="form-control" @bind="eventToEdit.Description"></textarea>
+            <label>Heure début :</label>
+            <input type="time" class="form-control" @bind="startTimeToTimeOnly" @bind:event="oninput" />
+            <label>Heure fin :</label>
+            <input type="time" class="form-control" @bind="endTimeToTimeOnly" @bind:event="oninput" />
+
+            <br />
+            <button class="btn btn-success" @onclick="SaveEdit">Modifier</button>
+            <button class="btn btn-danger" @onclick="DeleteEvent">Supprimer</button>
+            <button class="btn btn-secondary" @onclick="CloseEditPopup">Annuler</button>
+        </div>
+    }
+}
+@code {
+    // 🟩 Données principales liées au tableau
+    private string? selectedGroup;
+    private TimeOnly startTimeToTimeOnly;
+    private TimeOnly endTimeToTimeOnly;
+    private DateTime editStartDate;
+    private DateTime editEndDate;
+
+    private CalendarWeekDto calendarModel = new(); // Modèle principal : jours, agents, événements
+    private EventTaskDto? eventToEdit; // Pour l’édition d’événement
+    private List<string> groupesDisponibles = new(); // Pour le <select> des groupes
+    private List<PredefinedTaskDto> allPredefinedTasks = new(); // Toutes les tâches prédéfinies
+    private List<PublicHolidayDto> publicHolidays = new(); // Jours fériés à afficher
+    private int selectedIdPredefinedTask;
+    private DateTime currentWeekStart = GetStartOfWeek(DateTime.Today);
+    private (int idUser, string teamName, DateTime day)? cellToEdit = null; // Pour le formulaire "Ajouter tâche"
+
+    // Popup de modification d’événement
+    private bool showEditPopup = false;
+    private string? popupStyle;
+
+    // 🔄 Initialisation de la page
+    protected override async Task OnInitializedAsync()
+    {
+        currentWeekStart = GetStartOfWeek(DateTime.Today);
+        await LoadCalendarWeek();
+
+        if (calendarModel != null)
+        {
+            publicHolidays = await PublicHolidayService.GetPublicHolidaysAsync(calendarModel.IdCalendar);
+        }
+
+        allPredefinedTasks = await PredefinedTaskService.GetAllPredefinedTasksAsync();
+    }
+
+    //  Calcul du lundi de la semaine
+    private static DateTime GetStartOfWeek(DateTime date)
+    {
+        var diff = (7 + (date.DayOfWeek - DayOfWeek.Monday)) % 7;
+        return date.AddDays(-1 * diff).Date;
+    }
+
+    // Jours fériés utilisés pour les <th>
+    private PublicHolidayDto? GetHolidayForDate(DateTime date)
+    {
+        var dateOnly = DateOnly.FromDateTime(date);
+        return publicHolidays.FirstOrDefault(h => h.HolidayDate == dateOnly);
+    }
+
+    //  Chargement du calendrier hebdomadaire
+    private async Task LoadCalendarWeek()
+    {
+        calendarModel = await CalendarService.GetWeekAsync(currentWeekStart);
+        var allTeams = await TeamService.GetAllTeamsAsync();
+        groupesDisponibles = allTeams.Select(t => t.TeamName).Distinct().OrderBy(n => n).ToList();
+    }
+
+
+    //  Navigation entre semaines
+    private async Task PrevWeek() => await ShiftWeek(-7);
+    private async Task NextWeek() => await ShiftWeek(7);
+    private async Task ShiftWeek(int days)
+    {
+        currentWeekStart = currentWeekStart.AddDays(days);
+        await LoadCalendarWeek();
+    }
+
+    //  Ouvrir le formulaire d’ajout d’une tâche dans une cellule
+    private void OpenAddTaskDialog(int userId, string teamName, DateTime date)
+    {
+        JS.InvokeVoidAsync("console.log", $"OUVERTURE DIALOG => {userId} / {teamName} / {date:dd-MM}");
+        cellToEdit = (userId, teamName, date);
+    }
+    //pour contourner bug dans MAUI
+    private void OpenDialogForAgent(int idUser, string teamName, DateTime date)
+    {
+        OpenAddTaskDialog(idUser, teamName, date);
+    }
+
+
+    private void OpenEditPopup(EventTaskDto ev, MouseEventArgs e)
+    {
+        eventToEdit = new EventTaskDto
+        {
+            IdEventTask = ev.IdEventTask,
+            Title = ev.Title,
+            Description = ev.Description,
+            StartDate = ev.StartDate,
+            EndDate = ev.EndDate,
+            Duration = ev.Duration,
+            IdTeam = ev.IdTeam,
+            IdUserAgent = ev.IdUserAgent,
+            IdUserCreator = ev.IdUserCreator,
+            IdCalendar = ev.IdCalendar,
+            IdPredefinedTask = ev.IdPredefinedTask,
+            AgentUsername = ev.AgentUsername,
+            CreatorUsername = ev.CreatorUsername,
+            TeamName = ev.TeamName
+        };
+
+        editStartDate = ev.StartDate.Date;
+        editEndDate = ev.EndDate.Date;
+        startTimeToTimeOnly = TimeOnly.FromDateTime(ev.StartDate);
+        endTimeToTimeOnly = TimeOnly.FromDateTime(ev.EndDate);
+        showEditPopup = true;
+        popupStyle = $"position:absolute;top:{e.ClientY}px;left:{e.ClientX}px;z-index:1000;background:#fff;border:1px solid #ccc;padding:1em;min-width:200px;";
+    }
+
+    private void CloseEditPopup()
+    {
+        showEditPopup = false;
+        eventToEdit = null;
+    }
+
+    private async Task SaveEdit()
+    {
+        if (eventToEdit != null)
+        {
+            try
+            {
+                eventToEdit.StartDate = editStartDate.Date + startTimeToTimeOnly.ToTimeSpan();
+                eventToEdit.EndDate = editEndDate.Date + endTimeToTimeOnly.ToTimeSpan();
+                eventToEdit.Duration = (int)(eventToEdit.EndDate - eventToEdit.StartDate).TotalMinutes;
+
+                await EventTaskService.UpdateEventAsync(eventToEdit);
+                showEditPopup = false;
+                await LoadCalendarWeek();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Erreur SaveEdit : {ex.Message}");
+            }
+        }
+    }
+
+    private async Task DeleteEvent()
+    {
+        if (eventToEdit != null)
+        {
+            await EventTaskService.DeleteEventAsync(eventToEdit.IdEventTask);
+            showEditPopup = false;
+            await LoadCalendarWeek();
+        }
+    }
+
+    // ✅ Ajout d’une tâche prédéfinie à un agent/groupe/jour
+    private async Task ConfirmAddTask(int idUser, string teamName, DateTime day)
+    {
+        var predefinedTask = allPredefinedTasks.FirstOrDefault(t => t.IdPredefinedTask == selectedIdPredefinedTask && t.TeamName == teamName);
+        if (predefinedTask is null) return;
+
+        var startDateTime = day.Date + predefinedTask.StartTime.ToTimeSpan();
+        var endDateTime = day.Date + predefinedTask.EndTime.ToTimeSpan();
+        var duration = (int)(endDateTime - startDateTime).TotalMinutes;
+
+        int year = startDateTime.Year;
+        int idCalendar = await Http.GetFromJsonAsync<int>($"api/calendar/by-year/{year}");
+
+        var userJson = await LocalStorage.GetItemAsync<string>("authUser");
+        //pour vérifier que userJson n'est pas null
+        var userId = 0;
+        if (!string.IsNullOrWhiteSpace(userJson))
+        {
+            var user = JsonSerializer.Deserialize<AuthenticatedUserDto>(userJson);
+            if (user != null)
+            {
+                userId = user.IdUser;
+            }
+            else
+            {
+                userId = 0;
+            }
+        }
+
+        var team = (await TeamService.GetAllTeamsAsync()).FirstOrDefault(t => t.TeamName == teamName);
+
+        var calendarEventDto = new EventTaskDto
+        {
+            IdCalendar = idCalendar,
+            IdPredefinedTask = predefinedTask.IdPredefinedTask,
+            Title = predefinedTask.Title,
+            Description = predefinedTask.Description ?? string.Empty,
+            StartDate = startDateTime,
+            EndDate = endDateTime,
+            Duration = duration,
+            IdUserAgent = idUser,
+            IdUserCreator = userId,
+            IdTeam = team?.IdTeam ?? 0,
+            TeamName = teamName
+        };
+
+        try
+        {
+            await EventTaskService.AddCalendarsEventsAsync(calendarEventDto);
+            await LoadCalendarWeek();
+            cellToEdit = null;
+            selectedIdPredefinedTask = 0;
+        }
+        catch (HttpRequestException ex)
+        {
+            Console.WriteLine("Erreur lors de l'ajout de l'événement : " + ex.Message);
+            await JS.InvokeVoidAsync("alert", "Erreur : vous n'avez pas le droit d'ajouter cet événement.");
+        }
+    }
+
+    // 🔁 Duplication d’événements d’un jour vers plusieurs autres
+    private int duplicateUserId;
+    private string duplicateTeamName = string.Empty;
+    private DateTime selectedSourceDay;
+    private List<DateTime> targetDates = new();
+
+    private void OpenDuplicateTaskDialog(int userId, string teamName)
+    {
+        duplicateUserId = userId;
+        duplicateTeamName = teamName;
+        var firstDay = calendarModel.Days.FirstOrDefault();
+        if (firstDay != null)
+        {
+            selectedSourceDay = firstDay.Date;
+        }
+        else
+        {
+            // Si aucun jour n'est disponible, on utilise la date du jour comme valeur par défaut
+            selectedSourceDay = DateTime.Today;
+        }
+
+        targetDates.Clear();
+    }
+
+    private void CloseDuplicateTaskDialog()
+    {
+        duplicateUserId = -1;
+        duplicateTeamName = "";
+    }
+
+    private void ToggleDate(DateTime date, object? isChecked)
+    {
+        if (isChecked is bool checkedValue)
+        {
+            if (checkedValue && !targetDates.Contains(date))
+                targetDates.Add(date);
+            else if (!checkedValue && targetDates.Contains(date))
+                targetDates.Remove(date);
+        }
+    }
+
+    private async Task ConfirmDuplicateTask()
+    {
+        if (targetDates.Count == 0) return;
+
+        await EventTaskService.DuplicateEventsAsync(duplicateUserId, duplicateTeamName, selectedSourceDay, targetDates);
+        CloseDuplicateTaskDialog();
+        await OnInitializedAsync(); // recharge le tableau
+    }
+}

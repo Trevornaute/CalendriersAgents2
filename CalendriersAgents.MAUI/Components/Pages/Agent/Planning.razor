@@ -1,0 +1,157 @@
+﻿@page "/Agent/Planning"
+@attribute [Authorize(Roles = "agent")]
+
+
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.MAUI.Services
+@using CalendriersAgents.MAUI.Services.Calendar
+@using CalendriersAgents.MAUI.Services.PredefinedTask
+@using CalendriersAgents.MAUI.Services.PublicHoliday
+@using CalendriersAgents.MAUI.Services.Team
+
+@inject ICalendarService CalendarService
+@inject IPredefinedTaskService PredefinedTaskService
+@inject ITeamService TeamService
+@inject IPublicHolidayService PublicHolidayService
+@inject CalendriersAgents.MAUI.Services.Storage.ILocalStorageService LocalStorage
+@inject IJSRuntime JS
+
+<h3>Calendrier de la semaine</h3>
+
+@if (calendarModel == null)
+{
+    <p>Chargement...</p>
+}
+else
+{
+    <label>Filtrer par groupe :</label>
+    <select @bind="selectedGroup">
+        <option value="">Tous les groupes</option>
+        @foreach (var group in groupesDisponibles)
+        {
+            <option value="@group">@group</option>
+        }
+    </select>
+
+    <button @onclick="PrevWeek">← Semaine précédente</button>
+    <span>@currentWeekStart.ToString("dddd dd MMMM yyyy")</span>
+    <button @onclick="NextWeek">Semaine suivante →</button>
+
+    <div style="overflow-x:auto;">
+        <table class="calendar-table">
+            <thead>
+                <tr>
+                    <th>Agent</th>
+                    <th>Groupe</th>
+                    @foreach (var day in calendarModel.Days)
+                    {
+                        var holiday = GetHolidayForDate(day.Date);
+                        <th style="@((holiday != null) ? "background-color:#b3f3b3;" : "")">
+                            @day.Date.ToString("dddd dd/MM")
+                            @if (holiday != null)
+                            {
+                                <br />
+                                <span style="font-size: 0.8em; font-weight: bold;">
+                                    @holiday.HolidayName
+                                </span>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var agent in calendarModel.Agents)
+                {
+                    var filteredTeams = string.IsNullOrEmpty(selectedGroup)
+                    ? agent.Teams
+                    : agent.Teams?.Where(g => g == selectedGroup).ToList();
+
+                    if (filteredTeams == null || filteredTeams.Count == 0)
+                        continue;
+
+                    for (int i = 0; i < filteredTeams.Count; i++)
+                    {
+                        var teamName = filteredTeams[i];
+
+                        <tr>
+                            @if (i == 0)
+                            {
+                                <td rowspan="@filteredTeams.Count">@agent.UserName</td>
+                            }
+                            <td>@teamName</td>
+                            @foreach (var day in calendarModel.Days)
+                            {
+                                <td class="calendar-cell">
+                                    <div class="events-container">
+                                        @foreach (var ev in calendarModel.Events
+                                                                .Where(e => e.IdUserAgent == agent.IdUser && e.TeamName == teamName && e.StartDate.Date == day.Date)
+                                                                .OrderBy(e => e.StartDate))
+                                        {
+                                            var taskColor = allPredefinedTasks.FirstOrDefault(t => t.IdPredefinedTask == ev.IdPredefinedTask)?.Color ?? "#cccccc";
+
+                                            <div class="event-box" style="background-color:@taskColor">
+                                                <div style="font-weight: bold;">@ev.Title</div>
+                                                <div style="white-space: nowrap;">@ev.StartDate.ToString("HH:mm") - @ev.EndDate.ToString("HH:mm")</div>
+                                                <div style="font-size:small">@ev.Description</div>
+                                            </div>
+                                        }
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private CalendarWeekDto? calendarModel = new();
+    private List<string> groupesDisponibles = new();
+    private List<PredefinedTaskDto> allPredefinedTasks = new();
+    private List<PublicHolidayDto> publicHolidays = new();
+    private string? selectedGroup;
+    private DateTime currentWeekStart = GetStartOfWeek(DateTime.Today);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCalendarWeek();
+    }
+
+    private async Task LoadCalendarWeek()
+    {
+        var userJson = await LocalStorage.GetItemAsync<string>("authUser");
+        var user = System.Text.Json.JsonSerializer.Deserialize<AuthenticatedUserDto>(userJson!);
+
+        if (user != null)
+        {
+            calendarModel = await CalendarService.GetWeekAsync(currentWeekStart);
+            var myTeams = await TeamService.GetMyTeamsAsync();
+            groupesDisponibles = myTeams.Select(t => t.TeamName ?? "sans nom").Distinct().OrderBy(n => n).ToList();
+            publicHolidays = await PublicHolidayService.GetPublicHolidaysAsync(calendarModel.IdCalendar);
+            allPredefinedTasks = await PredefinedTaskService.GetMyTeamsPredefinedTasksAsync();
+        }
+    }
+
+    private PublicHolidayDto? GetHolidayForDate(DateTime date)
+    {
+        var dateOnly = DateOnly.FromDateTime(date);
+        return publicHolidays.FirstOrDefault(h => h.HolidayDate == dateOnly);
+    }
+
+    private static DateTime GetStartOfWeek(DateTime date)
+    {
+        var diff = (7 + (date.DayOfWeek - DayOfWeek.Monday)) % 7;
+        return date.AddDays(-1 * diff).Date;
+    }
+
+    private async Task PrevWeek() => await ShiftWeek(-7);
+    private async Task NextWeek() => await ShiftWeek(7);
+
+    private async Task ShiftWeek(int days)
+    {
+        currentWeekStart = currentWeekStart.AddDays(days);
+        await LoadCalendarWeek();
+    }
+}

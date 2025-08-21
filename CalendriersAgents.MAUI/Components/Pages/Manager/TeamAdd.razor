@@ -1,0 +1,92 @@
+﻿@page "/Manager/TeamAdd"
+@attribute [Authorize(Roles = "manager")]
+
+@using CalendriersAgents.MAUI.RegexHelpers
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.MAUI.Services
+@using CalendriersAgents.MAUI.Services.Team
+@inject HttpClient Http
+@inject ITeamService TeamService
+@inject NavigationManager Navigation
+
+<h3>Ajouter un groupe</h3>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <p class="text-danger">@successMessage</p>
+}
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
+
+<div>
+    <label>Nom du groupe :</label>
+    <input @bind="userModel.TeamName" @oninput="ValidateTeamName" class="from-control" />
+    @if (!string.IsNullOrEmpty(teamNameError))
+    {
+        <p class="text-danger">@teamNameError</p>
+    }
+</div>
+<br />
+    <button @onclick="Save" class="btn btn-success">Enregistrer</button>
+    <button type="button" @onclick="Back">Annuler</button>
+
+
+@code {
+    private TeamDto userModel = new();
+    private string? teamNameError;
+    private string? successMessage;
+    private string? errorMessage;
+
+    //réinitialisation des messages d'erreur et de succès
+    protected override void OnInitialized()
+    {
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    private void ValidateTeamName(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        userModel.TeamName = value;
+
+        bool isValid = RegexHelper.IsValidName(userModel.TeamName);
+
+        if (!isValid)
+        {
+            teamNameError = "nom de groupe invalide.";
+        }
+        else
+        {
+            teamNameError = null;
+        }
+    }
+    private async Task Save()
+    {
+        // Revalidation des champs texte
+        ValidateTeamName(new ChangeEventArgs { Value = userModel.TeamName });
+        if (teamNameError != null)
+        {
+            errorMessage = "Veuillez corriger les erreurs avant de soumettre.";
+            successMessage = null;
+            return;
+        }
+        errorMessage = null;
+        try
+        {
+            await TeamService.AddTeamAsync(userModel);
+            Navigation.NavigateTo("/Manager/TeamsList");
+        }
+
+        catch (Exception ex)
+        {
+            errorMessage = $"Erreur : {ex.Message}";
+        }
+    }
+
+    private void Back()
+    {
+        Navigation.NavigateTo("/Manager/TeamsList");
+    }
+}

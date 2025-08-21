@@ -1,0 +1,149 @@
+﻿@page "/Manager/TeamEdit"
+@attribute [Authorize(Roles = "manager")]
+
+@using CalendriersAgents.MAUI.RegexHelpers
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.MAUI.Services
+@using CalendriersAgents.MAUI.Services.Team
+@using CalendriersAgents.MAUI.Services.User
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject TeamEditState EditState
+@inject ITeamService TeamService
+@inject IUserService UserService
+@inject IJSRuntime JS
+
+<h3>Édition du groupe</h3>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <p class="text-danger">@successMessage</p>
+}
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
+
+@if (teamModel != null)
+{
+    <div>
+        <label>Nom du groupe :</label>
+        <input @bind="teamModel.TeamName" @oninput="ValidateTeamName" class="from-control" />
+        @if (!string.IsNullOrEmpty(teamNameError))
+        {
+            <p class="text-danger">@teamNameError</p>
+        }
+    </div>
+
+    <br />
+    <button class="btn btn-primary" @onclick="Save">Enregistrer</button>
+    <button class="btn @(teamModel.IsActive ? "btn-danger" : "btn-success")" @onclick="EnableOrDisableTeam">@(teamModel.IsActive ? "Désactiver" : "Activer")</button>
+    <button class="btn btn-secondary" @onclick="Back">Annuler</button>
+}
+else
+{
+    <p>Chargement...</p>
+}
+
+@code {
+    private TeamDto teamModel = new();
+    private string? teamNameError;
+    private string? successMessage;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        successMessage = null;
+        errorMessage = null;
+
+        var selected = EditState.SelectedTeam;
+
+        if (selected is null)
+        {
+            Navigation.NavigateTo("/Manager/TeamsList");
+            return;
+        }
+
+        // Vérification que le manager appartient bien au groupe sélectionné
+        var myTeams = await UserService.GetMyTeamsAsync();
+        var myTeamIds = myTeams.Select(t => t.IdTeam).ToHashSet();
+
+        if (!myTeamIds.Contains(selected.IdTeam))
+        {
+            // Redirection si le manager tente d'accéder à un groupe interdit
+            await JS.InvokeVoidAsync("alert", "Vous n'avez pas accès à ce groupe.");
+            Navigation.NavigateTo("/Manager/TeamsList");
+            return;
+        }
+
+        //  Autorisé à modifier
+        teamModel = new TeamDto
+        {
+            IdTeam = selected.IdTeam,
+            TeamName = selected.TeamName
+        };
+    }
+
+    private void ValidateTeamName(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "";
+        teamModel.TeamName = value;
+
+        bool isValid = RegexHelper.IsValidName(teamModel.TeamName);
+
+        if (!isValid)
+        {
+            teamNameError = "nom de groupe invalide.";
+        }
+        else
+        {
+            teamNameError = null;
+        }
+    }
+
+    private async Task Save()
+    {
+        // Revalidation des champs texte
+        ValidateTeamName(new ChangeEventArgs { Value = teamModel.TeamName });
+        if (teamNameError != null)
+        {
+            errorMessage = "Veuillez corriger les erreurs avant de soumettre.";
+            successMessage = null;
+            return;
+        }
+        errorMessage = null;
+        try
+        {
+            await TeamService.UpdateTeamAsync(teamModel);
+            Navigation.NavigateTo("/Manager/TeamsList");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Erreur : {ex.Message}";
+        }
+    }
+
+    private async Task EnableOrDisableTeam()
+    {
+        if (teamModel is null)
+            return;
+
+        string action = teamModel.IsActive ? "désactiver" : "activer";
+        bool confirm = await JS.InvokeAsync<bool>("confirm", $"Voulez-vous vraiment {action} l'utilisateur « {teamModel.TeamName} » ?");
+
+        if (confirm)
+        {
+            bool success = await TeamService.EnableOrDisableTeamAsync(teamModel.IdTeam);
+            if (success)
+            {
+                teamModel.IsActive = !teamModel.IsActive;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private void Back()
+    {
+        Navigation.NavigateTo("/Manager/TeamsList");
+    }
+}

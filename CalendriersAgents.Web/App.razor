@@ -1,0 +1,52 @@
+﻿@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using CalendriersAgents.Web.Layout
+@using CalendriersAgents.Web.Pages
+@using CalendriersAgents.Web.Shared
+@inject IJSRuntime JS
+
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@GetLayout(routeData.PageType)">
+                <NotAuthorized>
+                    @if (!hasRedirected && context?.User?.Identity?.IsAuthenticated == false)
+                    {
+                        hasRedirected = true;
+                        Navigation.NavigateTo("/Login", true);
+                    }
+                    else
+                    {
+                        <p>Accès non autorisé.</p>
+                    }
+                </NotAuthorized>
+            </AuthorizeRouteView>
+        </Found>
+        <NotFound>
+            <LayoutView Layout="@typeof(EmptyLayout)">
+                <p>Page introuvable.</p>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>
+<FcmRegister />
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> context { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private bool hasRedirected = false;
+
+    private Type GetLayout(Type pageType)
+    {
+        // Si c'est Login.razor → utiliser EmptyLayout
+        if (pageType == typeof(CalendriersAgents.Web.Pages.Login))
+            return typeof(EmptyLayout);
+
+        // Sinon, utiliser le layout principal
+        return typeof(MainLayout);
+    }
+}

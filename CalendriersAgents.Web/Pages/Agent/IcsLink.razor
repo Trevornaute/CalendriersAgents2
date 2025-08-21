@@ -1,0 +1,44 @@
+﻿@page "/Agent/IcsLink"
+@attribute [Authorize(Roles = "agent")]
+
+@using CalendriersAgents.Web.Services
+
+@inject HttpClient Http
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<h4>📅 Mon lien calendrier</h4>
+
+@if (!string.IsNullOrWhiteSpace(IcsUrl))
+{
+    <div class="input-group mb-3">
+        <input class="form-control" readonly value="@IcsUrl" />
+        <button class="btn btn-primary" @onclick="CopyToClipboard">📋 Copier</button>
+    </div>
+}
+else
+{
+    <p class="text-danger">Aucun lien disponible.</p>
+}
+
+@code {
+    private string? IcsUrl;
+    //génére le lien à partir du tocken 
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await AuthService.GetCurrentUserAsync();
+        if (user != null && !string.IsNullOrWhiteSpace(user.CalendarAccessToken))
+        {
+            IcsUrl = $"{Navigation.BaseUri}ics/{user.CalendarAccessToken}.ics";
+        }
+    }
+    //pour copier le lien
+    private async Task CopyToClipboard()
+    {
+        if (!string.IsNullOrWhiteSpace(IcsUrl))
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", IcsUrl);
+        }
+    }
+}

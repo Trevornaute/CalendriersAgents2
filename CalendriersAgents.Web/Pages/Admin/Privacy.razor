@@ -1,0 +1,68 @@
+﻿@page "/Admin/Privacy"
+@attribute [Authorize(Roles = "admin")]
+
+@inject HttpClient Http
+@inject IJSRuntime JS
+
+
+<h3>Politique de Confidentialité</h3>
+<p>
+    Cette application est développée dans le cadre d'une gestion interne des plannings d'agents. Elle respecte les exigences du Règlement Général sur la Protection des Données (RGPD).
+</p>
+
+<h4>1. Données collectées</h4>
+<ul>
+    <li>Nom, prénom</li>
+    <li>Identifiant (username)</li>
+    <li>Adresse e-mail (facultative ou interne)</li>
+    <li>Rôle et appartenance à un groupe</li>
+    <li>Plannings (horaires, tâches)</li>
+    <li>Jeton de connexion (JWT)</li>
+    <li>Token de notification (FCM)</li>
+</ul>
+
+<h4>2. Finalités du traitement</h4>
+<ul>
+    <li>Authentification et accès sécurisé</li>
+    <li>Affichage du planning individuel</li>
+    <li>Réception de notifications relatives aux plannings</li>
+    <li>Export des données à des fins professionnelles (format Excel ou ICS)</li>
+</ul>
+
+<h4>3. Base légale</h4>
+<p>Les traitements reposent sur :</p>
+<ul>
+    <li>le contrat de travail ou les obligations internes à l'organisation,</li>
+    <li>et l'intérêt légitime de l'organisation de planifier ses activités.</li>
+</ul>
+
+<h4>4. Durée de conservation</h4>
+<p>
+    Les données sont conservées tant que l'utilisateur est actif dans le système. En cas de désactivation de compte, elles peuvent être archivées pour une durée maximale de 2 ans, sauf obligation légale contraire.
+</p>
+
+<h4>5. Sécurité</h4>
+<ul>
+    <li>Accès protégé par identifiants et mot de passe hashé</li>
+    <li>Token JWT chiffré, expirant</li>
+    <li>Connexion HTTPS </li>
+    <li>Journalisation des événements critiques</li>
+</ul>
+
+<h4>6. Vos droits</h4>
+<p>
+    Vous disposez d'un droit d'accès, de rectification, de suppression et de limitation concernant vos données. Pour exercer ces droits, contactez votre responsable technique ou l'administrateur de l'application.
+</p>
+
+<h4>7. Cookies</h4>
+<p>
+    Cette application n'utilise pas de cookies de suivi. Seuls des identifiants techniques (ex. token) peuvent être stockés localement pour maintenir la session utilisateur.
+</p>
+
+
+
+
+
+@code {
+
+}

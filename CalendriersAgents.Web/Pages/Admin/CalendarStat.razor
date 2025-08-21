@@ -1,0 +1,167 @@
+﻿@page "/Admin/CalendarStat"
+@attribute [Authorize(Roles = "admin,manager")]
+
+@using CalendriersAgents.Share.DTOs
+@using CalendriersAgents.Web.Services.PredefinedTask
+@using CalendriersAgents.Web.Services.CalendarStat
+@using CalendriersAgents.Web.Services.Team
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject ICalendarStatService CalendarStatService
+@inject ITeamService TeamService
+@inject IPredefinedTaskService PredefinedTaskService
+@inject IJSRuntime JS
+
+<h3>📊 Statistiques des tâches préréglées par groupe</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
+
+@if (teams == null || predefinedTasks == null)
+{
+    <p>Chargement des données...</p>
+}
+else
+{
+    <div class="form-group">
+        <label>Groupe :</label>
+        <select class="form-control" @bind="filter.IdTeam">
+            <option value="0">-- Choisir un groupe --</option>
+            @foreach (var team in teams)
+            {
+                <option value="@team.IdTeam">@team.TeamName</option>
+            }
+        </select>
+
+        <label>Tâche prédéfinie :</label>
+        <select class="form-control" @bind="filter.IdPredefinedTask">
+            <option value="">-- Toutes --</option>
+            @foreach (var group in predefinedTasks.GroupBy(t => t.TeamName))
+            {
+                <optgroup label="@group.Key">
+                    @foreach (var task in group)
+                    {
+                        <option value="@task.IdPredefinedTask">
+                            @($"{task.Title} ({task.StartTime:hh:mm} - {task.EndTime:hh:mm})")
+                        </option>
+                    }
+                </optgroup>
+            }
+        </select>
+
+        <label>Date de début :</label>
+        <input type="date" class="form-control" @bind="filter.StartDate" />
+
+        <label>Date de fin :</label>
+        <input type="date" class="form-control" @bind="filter.EndDate" />
+
+        <br />
+        <button class="btn btn-primary" @onclick="LoadStats">Afficher</button>
+        <button class="btn btn-success" @onclick="ExportExcel">📥 Exporter Excel</button>
+    </div>
+
+    @if (statResults != null && statResults.Any())
+    {
+        <table class="table table-bordered mt-4">
+            <thead>
+                <tr>
+                    <th>Groupe</th>
+                    <th>Période</th>
+                    <th>Agent</th>
+                    <th>Tâche</th>
+                    <th>Nb en semaine (avec dates)</th>
+                    <th>Nb le week-end (avec dates)</th>
+                    <th>Nb jours fériés (avec dates)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var stat in statResults)
+                {
+                    <tr>
+                        <td>@stat.TeamName</td>
+                        <td>@filter.StartDate.ToString("dd/MM/yyyy") - @filter.EndDate.ToString("dd/MM/yyyy")</td>
+                        <td>@stat.Username</td>
+                        <td>@stat.TaskTitle</td>
+                        <td>
+                            @stat.WeekDates.Count
+                            <br />
+                            <small>@string.Join(", ", stat.WeekDates.Select(d => d.ToString("dd/MM")))</small>
+                        </td>
+                        <td>
+                            @stat.WeekendDates.Count
+                            <br />
+                            <small>@string.Join(", ", stat.WeekendDates.Select(d => d.ToString("dd/MM")))</small>
+                        </td>
+                        <td>
+                            @stat.HolidayDates.Count
+                            <br />
+                            <small>@string.Join(", ", stat.HolidayDates.Select(d => d.ToString("dd/MM")))</small>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+}
+
+@code {
+    private CalendarStatFilterDto filter = new();
+    private List<CalendarStatResultDto>? statResults;
+    private List<TeamDto> teams = new();
+    private List<PredefinedTaskDto> predefinedTasks = new();
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        filter.StartDate = DateTime.Today;
+        filter.EndDate = DateTime.Today;
+        try
+        {
+            teams = await TeamService.GetMyTeamsAsync();
+            predefinedTasks = await PredefinedTaskService.GetMyTeamsPredefinedTasksAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Erreur lors du chargement : " + ex.Message;
+        }
+    }
+
+    private async Task LoadStats()
+    {
+        try
+        {
+            statResults = await CalendarStatService.GetPredefinedTasksStatsAsync(filter);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Erreur lors du chargement des statistiques : " + ex.Message;
+        }
+    }
+
+    private Task ExportExcel()
+    {
+        if (filter.IdTeam != 0 && filter.StartDate != DateTime.MinValue && filter.EndDate != DateTime.MinValue)
+        {
+            var timestamp = DateTime.Now.Ticks; // Génère un identifiant unique
+            var url = $"https://calagent.online/calendarStat/export" +
+                      $"?teamId={filter.IdTeam}" +
+                      $"&taskId={(filter.IdPredefinedTask != 0 ? filter.IdPredefinedTask : 0)}" +
+                      $"&start={filter.StartDate:yyyy-MM-dd}" +
+                      $"&end={filter.EndDate:yyyy-MM-dd}" +
+                      $"&nocache={timestamp}"; //ajout du temps pour éviter le cache
+            /*var url = $"https://localhost:7090/api/calendarStat/export" +
+                      $"?teamId={filter.IdTeam}" +
+                      $"&taskId={(filter.IdPredefinedTask != 0 ? filter.IdPredefinedTask : 0)}" +
+                      $"&start={filter.StartDate:yyyy-MM-dd}" +
+                      $"&end={filter.EndDate:yyyy-MM-dd}" +
+                      $"&nocache={timestamp}"; //ajout du temps pour éviter le cache*/
+
+            Navigation.NavigateTo(url, true);
+        }
+        return Task.CompletedTask; //le compilateur exige que tous les chemins de ta méthode retournent une Task, or tu ne retournes rien si la condition if (...) est fausse.
+    }
+}
+

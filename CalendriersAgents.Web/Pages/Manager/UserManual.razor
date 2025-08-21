@@ -1,0 +1,87 @@
+﻿@page "/Manager/UserManual"
+@attribute [Authorize(Roles = "manager")]
+
+<h3>Manuel d'utilisation</h3>
+
+@page "/ManuelUtilisateur"
+@using Microsoft.AspNetCore.Components
+
+<h2>📘 Manuel d'utilisation de l'application</h2>
+
+<hr />
+
+<h3>1. Gestion des utilisateurs 👤</h3>
+<p>La page <strong>Utilisateurs</strong> permet :</p>
+<ul>
+    <li>d’ajouter un nouvel utilisateur via le bouton <strong>« Ajouter un utilisateur »</strong></li>
+    <li>de consulter la liste des utilisateurs liés à vos groupes</li>
+    <li>d’éditer les informations d’un utilisateur via le bouton <strong>« Éditer »</strong></li>
+</ul>
+<img src="/images/manuel_utilisateur_1.png" alt="Gestion des utilisateurs" style="max-width: 100%; border: 1px solid #ccc; padding: 5px;" />
+
+<hr />
+
+<h3>2. Calendrier hebdomadaire 📅</h3>
+<p>Depuis la page <strong>Planning de la semaine</strong> :</p>
+<ul>
+    <li>vous pouvez visualiser les tâches par jour et par groupe</li>
+    <li>filtrer l'affichage selon une équipe spécifique</li>
+</ul>
+<img src="/images/manuel_utilisateur_2.png" alt="Vue planning des groupes" style="max-width: 100%; border: 1px solid #ccc; padding: 5px;" />
+
+<hr />
+
+<p>3. La page <strong>Tâches préenregistrées</strong> permet :</p>
+<ul>
+    <li>d’ajouter un nouvel événement préenregistrée <strong>« Ajouter une tâche »</strong></li>
+    <li>de consulter la liste des événements préenregistrées liés à vos groupes</li>
+    <li>d’éditer les informations de la tâche préenregistrées via le bouton <strong>« Éditer »</strong></li>
+</ul>
+<img src="/images/manuel_utilisateur_7.png" alt="Gestion des utilisateurs" style="max-width: 100%; border: 1px solid #ccc; padding: 5px;" />
+
+<hr />
+
+<h3>4. Ajout d’événement via une tâche préenregistrée ➕</h3>
+<p>En cliquant sur le bouton <strong>+</strong> dans une cellule du tableau, vous pouvez choisir une tâche prédéfinie à assigner à un agent pour le jour sélectionné.</p>
+<img src="/images/manuel_utilisateur_3.png" alt="Ajout tâche prédéfinie" style="max-width: 100%; border: 1px solid #ccc; padding: 5px;" />
+
+<hr />
+
+<h3>5. Modification d’événement et journalisation ✏️</h3>
+<p>
+    Une fois une tâche ajoutée, vous pouvez :
+</p>
+<ul>
+    <li>la modifier ou la supprimer</li>
+    <li>voir l’historique des modifications si elle a été confirmée</li>
+    <li>être alerté en cas de <strong>chevauchement</strong> de tâches le même jour</li>
+</ul>
+<img src="/images/manuel_utilisateur_4.png" alt="Édition et conflits" style="max-width: 100%; border: 1px solid #ccc; padding: 5px;" />
+
+<hr />
+
+<h3>6. Statistiques de planification 📊</h3>
+<p>Vous pouvez consulter et exporter des statistiques sur les tâches assignées par agent et par groupe :</p>
+<ul>
+    <li>nombre de tâches en semaine, le week-end et les jours fériés</li>
+    <li>période sélectionnable</li>
+</ul>
+<img src="/images/manuel_utilisateur_5.png" alt="Statistiques des tâches" style="max-width: 100%; border: 1px solid #ccc; padding: 5px;" />
+
+<hr />
+
+<h3>7. Lien calendrier ICS 📆</h3>
+<p>
+    Chaque utilisateur agent peut copier son lien <strong>.ics</strong> personnel. Ce lien permet d’importer automatiquement ses événements dans un calendrier externe (Google Calendar, Outlook, etc.) sur son téléphone ou PC.
+</p>
+<img src="/images/manuel_utilisateur_6.png" alt="Lien ICS" style="max-width: 100%; border: 1px solid #ccc; padding: 5px;" />
+
+<hr />
+
+<p><strong>ℹ️ Ce manuel est régulièrement mis à jour pour refléter les dernières fonctionnalités de l’application.</strong></p>
+
+
+
+@code {
+
+}
